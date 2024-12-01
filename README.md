@@ -149,6 +149,50 @@ Keys can be:
 - Verify signatures server-side
 - Use secure relays for Nostr communication
 
+## Deployment
+
+### Important Safety Note ⚠️
+
+The deployment script **must** be run from outside the project directory to ensure a safe and reliable deployment process. This prevents any potential issues with the script trying to modify itself during deployment.
+
+### Deployment Steps
+
+1. **Copy the deploy script** to the parent directory:
+   ```bash
+   cp deploy.sh ../deploy-ipfs-profile.sh
+   ```
+
+2. **Change to the parent directory**:
+   ```bash
+   cd ..
+   ```
+
+3. **Make the script executable**:
+   ```bash
+   chmod +x deploy-ipfs-profile.sh
+   ```
+
+4. **Run the deployment**:
+   ```bash
+   ./deploy-ipfs-profile.sh
+   ```
+
+### What the Deploy Script Does
+
+The deployment script performs the following tasks:
+- Creates necessary directories if they don't exist
+- Copies the project files to the deployment location
+- Sets up environment variables and configurations
+- Installs dependencies
+- Starts/restarts the service using PM2
+
+### Post-Deployment
+
+After deployment, verify that:
+1. The service is running (`pm2 status`)
+2. The logs show no errors (`pm2 logs ipfs-profile`)
+3. The API endpoints are accessible
+
 ## 🤝 Contributing
 
 We welcome contributions from the community! See our [Contributing Guidelines](CONTRIBUTING.md) for details on how to:
