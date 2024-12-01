@@ -1,14 +1,30 @@
-const { getPublicKey, getEventHash, signEvent } = require('nostr-tools');
+import { getPublicKey, getEventHash, signEvent } from 'nostr-tools';
 
-class NostrService {
+interface NostrEvent {
+  kind: number;
+  pubkey: string;
+  created_at: number;
+  tags: string[][];
+  content: string;
+  id?: string;
+}
+
+interface ProfileMetadata {
+  picture?: string;
+  [key: string]: any;
+}
+
+export class NostrService {
+  private relays: string[];
+
   constructor() {
     this.relays = process.env.NOSTR_RELAYS ? 
       process.env.NOSTR_RELAYS.split(',') : 
       ['wss://relay.damus.io', 'wss://relay.nostr.band'];
   }
 
-  createProfileMetadata(pubkey, metadata) {
-    const event = {
+  createProfileMetadata(pubkey: string, metadata: ProfileMetadata): NostrEvent {
+    const event: NostrEvent = {
       kind: 0,
       pubkey,
       created_at: Math.floor(Date.now() / 1000),
@@ -19,15 +35,15 @@ class NostrService {
     return event;
   }
 
-  createProfileImage(pubkey, imageUrl) {
-    const metadata = {
+  createProfileImage(pubkey: string, imageUrl: string): NostrEvent {
+    const metadata: ProfileMetadata = {
       picture: imageUrl
     };
 
     return this.createProfileMetadata(pubkey, metadata);
   }
 
-  async verifySignature(event) {
+  async verifySignature(event: NostrEvent): Promise<boolean> {
     try {
       const hash = getEventHash(event);
       return event.id === hash;
@@ -37,13 +53,10 @@ class NostrService {
     }
   }
 
-  // Helper method to validate a Nostr event
-  validateEvent(event) {
+  validateEvent(event: NostrEvent): boolean {
     if (!event.pubkey || !event.created_at || !event.kind) {
       return false;
     }
     return true;
   }
 }
-
-module.exports = { NostrService };

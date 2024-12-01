@@ -1,25 +1,30 @@
-const express = require('express');
-const cors = require('cors');
-const { createHelia } = require('helia');
-const { unixfs } = require('@helia/unixfs');
-const { NostrService } = require('./services/nostr');
-const { IpfsService } = require('./services/ipfs');
-const { profileRoutes } = require('./routes/profile');
+import express, { Request, Response, NextFunction } from 'express';
+import cors from 'cors';
+import { createHelia } from 'helia';
+import { unixfs } from '@helia/unixfs';
+import { NostrService } from './services/nostr';
+import { IpfsService } from './services/ipfs';
+import { profileRoutes } from './routes/profile';
+import { configureSecurityMiddleware } from './config/security.config';
+import dotenv from 'dotenv';
 
-require('dotenv').config();
+dotenv.config();
 
 const app = express();
 const apiPort = process.env.API_PORT || 5001;
 const gatewayPort = process.env.GATEWAY_PORT || 8080;
 
-// Middleware
+// Apply security middleware first
+configureSecurityMiddleware(app);
+
+// Other middleware
 app.use(cors());
 app.use(express.json());
 
 // Initialize services
-let ipfsNode;
-let ipfsService;
-let nostrService;
+let ipfsNode: any;
+let ipfsService: IpfsService;
+let nostrService: NostrService;
 
 async function initializeServices() {
   try {
@@ -57,7 +62,7 @@ async function initializeServices() {
 app.use('/api/profile', profileRoutes(ipfsService, nostrService));
 
 // IPFS Gateway endpoint
-app.get('/ipfs/:cid', async (req, res) => {
+app.get('/ipfs/:cid', async (req: Request, res: Response) => {
   try {
     const { cid } = req.params;
     const data = await ipfsService.getFile(cid);
@@ -69,13 +74,19 @@ app.get('/ipfs/:cid', async (req, res) => {
 });
 
 // Health check
-app.get('/health', (req, res) => {
+app.get('/health', (req: Request, res: Response) => {
   res.json({
     status: 'healthy',
     ipfsNode: ipfsNode ? 'connected' : 'disconnected',
     peerId: ipfsNode?.libp2p.peerId.toString(),
     nostrTools: typeof require('nostr-tools').getPublicKey === 'function' ? 'loaded' : 'not loaded'
   });
+});
+
+// Error handling middleware
+app.use((err: Error, req: Request, res: Response, next: NextFunction) => {
+  console.error(err.stack);
+  res.status(500).json({ error: 'Something went wrong!' });
 });
 
 // Start servers
@@ -91,7 +102,7 @@ async function startServer() {
   const gatewayApp = express();
   gatewayApp.use(cors());
   
-  gatewayApp.get('/ipfs/:cid', async (req, res) => {
+  gatewayApp.get('/ipfs/:cid', async (req: Request, res: Response) => {
     try {
       const { cid } = req.params;
       const data = await ipfsService.getFile(cid);
@@ -111,9 +122,15 @@ startServer().catch(console.error);
 
 // Graceful shutdown
 process.on('SIGTERM', async () => {
-  console.log('Shutting down...');
-  if (ipfsNode) {
-    await ipfsNode.stop();
+  console.log('Received SIGTERM signal. Starting graceful shutdown...');
+  try {
+    if (ipfsNode) {
+      await ipfsNode.stop();
+      console.log('IPFS node stopped');
+    }
+    process.exit(0);
+  } catch (error) {
+    console.error('Error during shutdown:', error);
+    process.exit(1);
   }
-  process.exit(0);
 });
