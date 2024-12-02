@@ -1,6 +1,6 @@
 export default {
   apps: [{
-    name: 'ipfs-profile-store',
+    name: 'ipfs.noster-file-store',
     script: './dist/server.js',
     watch: false,
     env: {

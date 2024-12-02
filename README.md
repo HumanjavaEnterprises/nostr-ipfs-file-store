@@ -1,9 +1,9 @@
 # IPFS Profile Store
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![GitHub issues](https://img.shields.io/github/issues/HumanjavaEnterprises/ipfs-profile-store)](https://github.com/HumanjavaEnterprises/ipfs-profile-store/issues)
-[![GitHub stars](https://img.shields.io/github/stars/HumanjavaEnterprises/ipfs-profile-store)](https://github.com/HumanjavaEnterprises/ipfs-profile-store/stargazers)
-[![Node version](https://img.shields.io/node/v/ipfs-profile-store)](https://nodejs.org)
+[![GitHub issues](https://img.shields.io/github/issues/HumanjavaEnterprises/ipfs.noster-file-store)](https://github.com/HumanjavaEnterprises/ipfs.noster-file-store/issues)
+[![GitHub stars](https://img.shields.io/github/stars/HumanjavaEnterprises/ipfs.noster-file-store)](https://github.com/HumanjavaEnterprises/ipfs.noster-file-store/stargazers)
+[![Node version](https://img.shields.io/node/v/ipfs.noster-file-store)](https://nodejs.org)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg?style=flat-square)](http://makeapullrequest.com)
 
 An open-source, decentralized profile storage solution that integrates IPFS with Nostr for secure, permanent storage of profile data and images. Built by the community, for the community.
@@ -38,8 +38,8 @@ We believe in the power of open collaboration and transparency. This project aim
 
 ```bash
 # Clone the repository
-git clone https://github.com/HumanjavaEnterprises/ipfs-profile-store.git
-cd ipfs-profile-store
+git clone https://github.com/HumanjavaEnterprises/ipfs.noster-file-store.git
+cd ipfs.noster-file-store
 
 # Install dependencies
 npm install
@@ -64,8 +64,8 @@ The service runs three main components:
 
 ```bash
 # Clone the repository
-git clone https://github.com/HumanjavaEnterprises/ipfs-profile-store.git
-cd ipfs-profile-store
+git clone https://github.com/HumanjavaEnterprises/ipfs.noster-file-store.git
+cd ipfs.noster-file-store
 
 # Install dependencies
 npm install
@@ -160,7 +160,7 @@ The deployment script **must** be run from outside the project directory to ensu
 
 1. **Copy the deploy script** to the parent directory:
    ```bash
-   cp deploy.sh ../deploy-ipfs-profile.sh
+   cp deploy.sh ../deploy-ipfs-noster.sh
    ```
 
 2. **Change to the parent directory**:
@@ -170,12 +170,12 @@ The deployment script **must** be run from outside the project directory to ensu
 
 3. **Make the script executable**:
    ```bash
-   chmod +x deploy-ipfs-profile.sh
+   chmod +x deploy-ipfs-noster.sh
    ```
 
 4. **Run the deployment**:
    ```bash
-   ./deploy-ipfs-profile.sh
+   ./deploy-ipfs-noster.sh
    ```
 
 ### What the Deploy Script Does
@@ -191,7 +191,7 @@ The deployment script performs the following tasks:
 
 After deployment, verify that:
 1. The service is running (`pm2 status`)
-2. The logs show no errors (`pm2 logs ipfs-profile`)
+2. The logs show no errors (`pm2 logs ipfs.noster`)
 3. The API endpoints are accessible
 
 ## 🤝 Contributing
@@ -203,6 +203,29 @@ We welcome contributions from the community! See our [Contributing Guidelines](C
 - Join the discussion
 
 ## 📖 Documentation
+
+### Core Documentation
+- [Optimization Guide](docs/optimization-guide.md) - Detailed guide for optimizing IPFS node performance
+  - Pinning strategies
+  - Gateway configuration
+  - Resource management
+  - Performance tuning
+  - Caching implementation
+  - Content preprocessing
+  - Monitoring setup
+  - Backup strategies
+
+### Performance Optimization
+
+The IPFS Profile Store is optimized for handling profile images and user content. Key optimizations include:
+
+- **Smart Pinning**: Automatically manages content based on user activity
+- **Caching**: Two-tier caching system for hot and warm content
+- **Image Processing**: Automatic optimization of uploaded images
+- **Resource Management**: Configurable storage limits and garbage collection
+- **Monitoring**: Comprehensive metrics collection and alerting
+
+For detailed optimization settings and strategies, see our [Optimization Guide](docs/optimization-guide.md).
 
 ## 🔐 Security
 
@@ -216,7 +239,7 @@ Security is a top priority. We follow these principles:
 
 - Join our [Discord](your-discord-link)
 - Follow us on [Twitter](your-twitter-link)
-- Star us on [GitHub](https://github.com/HumanjavaEnterprises/ipfs-profile-store)
+- Star us on [GitHub](https://github.com/HumanjavaEnterprises/ipfs.noster-file-store)
 
 ## 📜 License
 
@@ -228,4 +251,4 @@ Built with love by the Nostr community. Special thanks to:
 - [Nostr Protocol](https://github.com/nostr-protocol/nostr)
 - [IPFS](https://ipfs.tech/)
 - [Helia](https://github.com/ipfs/helia)
-- All our [contributors](https://github.com/HumanjavaEnterprises/ipfs-profile-store/graphs/contributors)
+- All our [contributors](https://github.com/HumanjavaEnterprises/ipfs.noster-file-store/graphs/contributors)

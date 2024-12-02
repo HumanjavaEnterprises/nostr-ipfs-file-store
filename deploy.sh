@@ -3,17 +3,17 @@ set -e
 
 # Safety check for script location
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-if [[ "$SCRIPT_DIR" == *"/ipfs-profile-store" ]]; then
+if [[ "$SCRIPT_DIR" == *"/ipfs.noster-file-store" ]]; then
     echo -e "\n❌ \033[1;31mERROR: Deploy script cannot be run from within the project directory!\033[0m"
     echo -e "\n⚠️  Please follow these steps:\n"
     echo -e "1. Copy the deploy script to the parent directory:"
-    echo -e "   \033[1;36mcp deploy.sh ../deploy-ipfs-profile.sh\033[0m"
+    echo -e "   \033[1;36mcp deploy.sh ../deploy-ipfs-noster.sh\033[0m"
     echo -e "\n2. Change to the parent directory:"
     echo -e "   \033[1;36mcd ..\033[0m"
     echo -e "\n3. Make the script executable:"
-    echo -e "   \033[1;36mchmod +x deploy-ipfs-profile.sh\033[0m"
+    echo -e "   \033[1;36mchmod +x deploy-ipfs-noster.sh\033[0m"
     echo -e "\n4. Run the deployment:"
-    echo -e "   \033[1;36m./deploy-ipfs-profile.sh\033[0m"
+    echo -e "   \033[1;36m./deploy-ipfs-noster.sh\033[0m"
     echo -e "\nFor more information, please read the deployment section in README.md\n"
     exit 1
 fi
@@ -21,9 +21,9 @@ fi
 # Configuration
 REMOTE_USER="root"
 REMOTE_HOST="your-digitalocean-ip"
-REMOTE_DIR="/opt/ipfs-profile-store"
-PM2_NAME="ipfs-profile-store"
-BACKUP_DIR="/opt/backups/ipfs-profile-store"
+REMOTE_DIR="/opt/ipfs.noster-file-store"
+PM2_NAME="ipfs.noster-file-store"
+BACKUP_DIR="/opt/backups/ipfs.noster-file-store"
 BACKUP_ENV="$BACKUP_DIR/env.backup"
 BACKUP_TIMESTAMP="$BACKUP_DIR/backup_time"
 MAX_BACKUPS=6
@@ -84,7 +84,7 @@ rotate_backups() {
     fi
 }
 
-echo -e "${GREEN}Deploying IPFS Profile Store to DigitalOcean...${NC}"
+echo -e "${GREEN}Deploying IPFS Noster File Store to DigitalOcean...${NC}"
 
 # Deploy to remote server
 ssh $REMOTE_USER@$REMOTE_HOST bash -c "'
@@ -103,7 +103,7 @@ ssh $REMOTE_USER@$REMOTE_HOST bash -c "'
     if [ -d $REMOTE_DIR ]; then
         echo \"${YELLOW}Backing up existing deployment...${NC}\"
         if [ -f $REMOTE_DIR/.env ]; then
-            # Verify this is indeed an IPFS Profile Store env file
+            # Verify this is indeed an IPFS Noster File Store env file
             if grep -q \"IPFS_\" $REMOTE_DIR/.env; then
                 cp $REMOTE_DIR/.env $BACKUP_ENV
                 date +%s > $BACKUP_TIMESTAMP

@@ -29,7 +29,7 @@ cd ..  # Move to parent directory
 echo "Current directory: $(pwd)"
 
 # Clean up any existing process
-pm2 delete ipfs-profile-store 2>/dev/null || true
+pm2 delete ipfs.noster-file-store 2>/dev/null || true
 
 # Start with ecosystem config
 NODE_ENV=development pm2 start ecosystem.config.cjs
@@ -55,10 +55,10 @@ done
 
 if [ $attempt -gt $max_attempts ]; then
     echo "❌ Server failed to start properly within 30 seconds"
-    echo "Check logs with: pm2 logs ipfs-profile-store"
+    echo "Check logs with: pm2 logs ipfs.noster-file-store"
     exit 1
 fi
 
 echo "📊 View process status with: pm2 status"
-echo "📜 View logs with: pm2 logs ipfs-profile-store"
+echo "📜 View logs with: pm2 logs ipfs.noster-file-store"
 echo "🔄 Monitor processes with: pm2 monit"
