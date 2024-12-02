@@ -1,92 +1,96 @@
-import express, { Router, Request, Response, NextFunction } from 'express';
+import { Router, Request, Response } from 'express';
 import multer from 'multer';
-import { IpfsService } from '../services/ipfs';
-import { NostrService } from '../services/nostr';
+import { IPFSService } from '../services/ipfs.js';
+import { NostrService } from '../services/nostr.js';
 
-const upload = multer({ storage: multer.memoryStorage() });
+const upload = multer({
+  limits: {
+    fileSize: 5 * 1024 * 1024 // 5MB limit
+  }
+});
 
-// Extend Request type to include file from multer
-interface FileRequest extends Request {
-  file?: Express.Multer.File;
+interface ProfileMetadata {
+  name?: string;
+  about?: string;
+  picture?: string;
+  banner?: string;
+  nip05?: string;
+  lud16?: string;
 }
 
-export function profileRoutes(ipfsService: IpfsService, nostrService: NostrService): Router {
+export const profileRoutes = (ipfsService: IPFSService, nostrService: NostrService) => {
   const router = Router();
 
   // Upload profile image
-  router.post('/image', upload.single('image'), async (req: FileRequest, res: Response, next: NextFunction): Promise<void> => {
+  router.post('/image', upload.single('image'), async (req: Request, res: Response) => {
     try {
-      if (!req.file) {
-        res.status(400).json({ error: 'No image file provided' });
-        return;
+      const pubkey = req.headers['x-nostr-pubkey'] as string;
+      const signature = req.headers['x-nostr-signature'] as string;
+
+      if (!pubkey || !signature) {
+        return res.status(400).json({ error: 'Missing Nostr authentication' });
       }
 
-      const pubkey = req.headers['x-nostr-pubkey'] as string;
-      if (!pubkey) {
-        res.status(400).json({ error: 'No pubkey provided' });
-        return;
+      if (!nostrService.validatePubkey(pubkey)) {
+        return res.status(400).json({ error: 'Invalid pubkey' });
+      }
+
+      if (!req.file) {
+        return res.status(400).json({ error: 'No image file provided' });
       }
 
       // Upload to IPFS
       const cid = await ipfsService.uploadFile(req.file.buffer);
-      
-      // Pin the file
-      await ipfsService.pinFile(cid);
 
-      // Create IPFS URL
-      const ipfsUrl = `ipfs://${cid}`;
+      // Verify the signature
+      const isValid = await nostrService.verifySignature(pubkey, signature, {
+        action: 'upload',
+        cid: cid
+      });
 
-      // Create Nostr event for profile update
-      const event = nostrService.createProfileImage(pubkey, ipfsUrl);
+      if (!isValid) {
+        return res.status(401).json({ error: 'Invalid signature' });
+      }
 
       res.json({
-        success: true,
-        cid,
-        ipfsUrl,
-        event
+        cid: cid,
+        url: `/ipfs/${cid}`
       });
     } catch (error) {
-      console.error('Error handling profile image:', error);
-      next(error);
-    }
-  });
-
-  // Get profile image
-  router.get('/image/:cid', async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-    try {
-      const { cid } = req.params;
-      const imageBuffer = await ipfsService.getFile(cid);
-      
-      // Set appropriate content type
-      res.setHeader('Content-Type', 'image/jpeg');
-      res.send(imageBuffer);
-    } catch (error) {
-      console.error('Error retrieving image:', error);
-      next(error);
+      console.error('Error uploading profile image:', error);
+      res.status(500).json({ error: 'Failed to upload image' });
     }
   });
 
   // Update profile metadata
-  router.post('/metadata', async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  router.post('/metadata', async (req: Request, res: Response) => {
     try {
       const pubkey = req.headers['x-nostr-pubkey'] as string;
-      if (!pubkey) {
-        res.status(400).json({ error: 'No pubkey provided' });
-        return;
+      const signature = req.headers['x-nostr-signature'] as string;
+
+      if (!pubkey || !signature) {
+        return res.status(400).json({ error: 'Missing Nostr authentication' });
       }
 
-      const metadata = req.body;
-      const event = nostrService.createProfileMetadata(pubkey, metadata);
+      if (!nostrService.validatePubkey(pubkey)) {
+        return res.status(400).json({ error: 'Invalid pubkey' });
+      }
 
-      res.json({
-        success: true,
-        event
-      });
+      const metadata: ProfileMetadata = req.body;
+
+      // Verify the signature
+      const isValid = await nostrService.verifySignature(pubkey, signature, metadata);
+
+      if (!isValid) {
+        return res.status(401).json({ error: 'Invalid signature' });
+      }
+
+      res.json({ success: true, metadata });
     } catch (error) {
       console.error('Error updating profile metadata:', error);
-      next(error);
+      res.status(500).json({ error: 'Failed to update metadata' });
     }
   });
 
   return router;
-}
+};

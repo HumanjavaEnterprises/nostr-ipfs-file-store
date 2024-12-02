@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nostr Profile Viewer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/nostr-tools/lib/nostr.bundle.js"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        'nostr-dark': '#1A1B1E',
+                        'nostr-darker': '#141517',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        .banner-container {
+            position: relative;
+            height: 200px;
+            overflow: hidden;
+        }
+        .banner-img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        .profile-picture-container {
+            position: relative;
+            margin-top: -50px;
+            z-index: 10;
+        }
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+            gap: 1rem;
+        }
+    </style>
+</head>
+<body class="bg-nostr-darker text-gray-100 min-h-screen">
+    <div class="container mx-auto px-4 py-8">
+        <h1 class="text-3xl font-bold text-center mb-8">Nostr Profile Viewer</h1>
+        
+        <div class="max-w-md mx-auto bg-nostr-dark rounded-lg shadow-xl p-6">
+            <div class="mb-6">
+                <button id="loadExtKey" 
+                        class="w-full flex justify-center py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-purple-600 hover:bg-purple-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-purple-500 mb-4">
+                    Load Extension Key
+                </button>
+                
+                <div class="relative">
+                    <div class="absolute inset-0 flex items-center">
+                        <div class="w-full border-t border-gray-700"></div>
+                    </div>
+                    <div class="relative flex justify-center text-sm">
+                        <span class="px-2 bg-nostr-dark text-gray-400">OR</span>
+                    </div>
+                </div>
+            </div>
+
+            <form id="profileForm" class="space-y-4">
+                <div>
+                    <label for="npub" class="block text-sm font-medium text-gray-300">Enter Nostr Public Key (npub)</label>
+                    <input type="text" id="npub" name="npub" 
+                           class="mt-1 block w-full rounded-md border-gray-700 bg-gray-800 text-white shadow-sm focus:border-purple-500 focus:ring-purple-500"
+                           placeholder="Enter npub...">
+                </div>
+                <button type="submit" 
+                        class="w-full flex justify-center py-2 px-4 border border-transparent rounded-md shadow-sm text-sm font-medium text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500">
+                    View Entered Key
+                </button>
+            </form>
+        </div>
+
+        <div id="profileDisplay" class="max-w-2xl mx-auto mt-8 bg-nostr-dark rounded-lg shadow-xl overflow-hidden hidden">
+            <div class="banner-container bg-gray-800">
+                <img id="profileBanner" class="banner-img" src="" alt="Profile Banner">
+            </div>
+            <div class="px-6 py-4">
+                <div class="profile-picture-container flex justify-center">
+                    <img id="profilePicture" class="w-24 h-24 rounded-full border-4 border-nostr-dark shadow-lg object-cover" 
+                         src="" alt="Profile Picture">
+                </div>
+                <div class="text-center mt-4">
+                    <h2 id="profileName" class="text-2xl font-bold mb-2"></h2>
+                    <p id="profileEmail" class="text-gray-400 text-sm mb-2"></p>
+                    <p id="profileAbout" class="text-gray-300 mb-4"></p>
+                    
+                    <div class="flex justify-center space-x-4 mb-6">
+                        <a id="profileWebsite" href="#" target="_blank" class="text-purple-400 hover:text-purple-300 hidden">
+                            <svg class="w-6 h-6 inline-block mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9"></path>
+                            </svg>
+                            Website
+                        </a>
+                    </div>
+
+                    <div class="stats-grid mb-6 p-4 bg-gray-800 rounded-lg">
+                        <div class="text-center">
+                            <div id="notesCount" class="text-xl font-bold text-purple-400">0</div>
+                            <div class="text-sm text-gray-400">Notes</div>
+                        </div>
+                        <div class="text-center">
+                            <div id="repliesCount" class="text-xl font-bold text-purple-400">0</div>
+                            <div class="text-sm text-gray-400">Replies</div>
+                        </div>
+                        <div class="text-center">
+                            <div id="readsCount" class="text-xl font-bold text-purple-400">0</div>
+                            <div class="text-sm text-gray-400">Reads</div>
+                        </div>
+                        <div class="text-center">
+                            <div id="mediaCount" class="text-xl font-bold text-purple-400">0</div>
+                            <div class="text-sm text-gray-400">Media</div>
+                        </div>
+                        <div class="text-center">
+                            <div id="zapsCount" class="text-xl font-bold text-purple-400">0</div>
+                            <div class="text-sm text-gray-400">Zaps</div>
+                        </div>
+                        <div class="text-center">
+                            <div id="relaysCount" class="text-xl font-bold text-purple-400">0</div>
+                            <div class="text-sm text-gray-400">Relays</div>
+                        </div>
+                    </div>
+
+                    <div class="text-sm text-gray-400 mb-4">
+                        Joined <span id="joinedDate">-</span>
+                    </div>
+
+                    <p id="profileNpub" class="text-sm text-gray-400 break-all bg-gray-800 p-2 rounded"></p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function formatDate(timestamp) {
+            if (!timestamp) return '-';
+            return new Date(timestamp * 1000).toLocaleDateString('en-US', {
+                year: 'numeric',
+                month: 'long',
+                day: 'numeric'
+            });
+        }
+
+        function showError(message) {
+            alert(message);
+        }
+
+        function displayProfile(profile) {
+            const display = document.getElementById('profileDisplay');
+            const banner = document.getElementById('profileBanner');
+            const picture = document.getElementById('profilePicture');
+            const name = document.getElementById('profileName');
+            const email = document.getElementById('profileEmail');
+            const about = document.getElementById('profileAbout');
+            const website = document.getElementById('profileWebsite');
+            const npub = document.getElementById('profileNpub');
+            const joinedDate = document.getElementById('joinedDate');
+
+            // Stats
+            document.getElementById('notesCount').textContent = profile.stats?.notes || '0';
+            document.getElementById('repliesCount').textContent = profile.stats?.replies || '0';
+            document.getElementById('readsCount').textContent = profile.stats?.reads || '0';
+            document.getElementById('mediaCount').textContent = profile.stats?.media || '0';
+            document.getElementById('zapsCount').textContent = profile.stats?.zaps || '0';
+            document.getElementById('relaysCount').textContent = profile.stats?.relays || '0';
+
+            if (profile.banner) {
+                banner.src = profile.banner;
+                banner.parentElement.style.display = 'block';
+            } else {
+                banner.parentElement.style.display = 'none';
+            }
+
+            picture.src = profile.picture || 'https://www.gravatar.com/avatar/00000000000000000000000000000000?d=mp';
+            name.textContent = profile.name || 'Anonymous';
+            email.textContent = profile.nip05 || '';
+            about.textContent = profile.about || '';
+            npub.textContent = profile.npub || '';
+            joinedDate.textContent = formatDate(profile.joinedAt);
+
+            if (profile.website) {
+                website.href = profile.website;
+                website.classList.remove('hidden');
+            } else {
+                website.classList.add('hidden');
+            }
+
+            display.classList.remove('hidden');
+        }
+
+        document.getElementById('loadExtKey').addEventListener('click', async () => {
+            if (typeof window.nostr === 'undefined') {
+                showError('No Nostr extension found! Please install a Nostr extension.');
+                return;
+            }
+
+            try {
+                const pubkey = await window.nostr.getPublicKey();
+                if (!pubkey) {
+                    showError('Failed to get public key from extension');
+                    return;
+                }
+
+                const npub = window.NostrTools.nip19.npubEncode(pubkey);
+                
+                const response = await fetch(`/api/profile/${npub}`);
+                const data = await response.json();
+                
+                if (data.status === 'success') {
+                    displayProfile({
+                        ...data.profile,
+                        npub
+                    });
+                } else {
+                    showError(data.message || 'Error fetching profile');
+                }
+            } catch (error) {
+                showError(error.message || 'Failed to load profile');
+            }
+        });
+
+        document.getElementById('profileForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const npub = document.getElementById('npub').value.trim();
+            
+            if (!npub) {
+                showError('Please enter an npub');
+                return;
+            }
+
+            try {
+                const response = await fetch(`/api/profile/${npub}`);
+                const data = await response.json();
+                
+                if (data.status === 'success') {
+                    displayProfile({
+                        ...data.profile,
+                        npub
+                    });
+                } else {
+                    showError(data.message || 'Error fetching profile');
+                }
+            } catch (error) {
+                showError(error.message || 'Error fetching profile');
+            }
+        });
+
+        document.getElementById('profileBanner').addEventListener('error', function() {
+            this.parentElement.style.display = 'none';
+        });
+
+        document.getElementById('profilePicture').addEventListener('error', function() {
+            this.src = 'https://www.gravatar.com/avatar/00000000000000000000000000000000?d=mp';
+        });
+    </script>
+</body>
+</html>
