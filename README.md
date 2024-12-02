@@ -55,6 +55,7 @@ npm run pm2:start
 ## Architecture
 
 The service runs three main components:
+- HTML frontend (Port 3001)
 - IPFS Swarm (Port 4001)
 - IPFS API Server (Port 5001)
 - IPFS Gateway (Port 8080)

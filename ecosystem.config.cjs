@@ -1,6 +1,6 @@
 module.exports = {
   apps: [{
-    name: 'ipfs-profile-store',
+    name: 'ipfs-file-serve',
     script: './dist/server.js',
     instances: 1,
     exec_mode: 'cluster',
