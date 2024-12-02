@@ -6,7 +6,7 @@ module.exports = {
     exec_mode: 'cluster',
     watch: ['dist'],
     ignore_watch: ['node_modules', 'logs'],
-    node_args: '--experimental-specifier-resolution=node --experimental-json-modules',
+    node_args: '--experimental-specifier-resolution=node --experimental-json-modules --es-module-specifier-resolution=node',
     env: {
       NODE_ENV: 'development',
       PORT: 3001
@@ -28,7 +28,6 @@ module.exports = {
     // Log rotation configuration
     log_rotate_interval: '1d',    // Rotate logs daily
     log_rotate_max_size: '10M',   // Rotate when size exceeds 10MB
-    log_rotate_keep: 15,          // Keep last 15 rotated files
-    log_rotate_compress: true     // Compress rotated logs
+    log_rotate_keep: 15           // Keep last 15 rotated files
   }]
 };

@@ -2,77 +2,78 @@ document.addEventListener('DOMContentLoaded', () => {
   const profilesContainer = document.getElementById('profiles');
   const searchInput = document.getElementById('search');
   const searchButton = document.getElementById('searchButton');
-  let profiles = [];
+  const ws = new NostrWebSocket();
+  let currentNpub = null;
 
-  // Fetch profiles from the API
-  const fetchProfiles = async (query = '') => {
-    try {
-      const endpoint = query 
-        ? `/api/profiles/search?q=${encodeURIComponent(query)}`
-        : '/api/profiles';
-      
-      const response = await fetch(endpoint);
-      if (!response.ok) throw new Error('Failed to fetch profiles');
-      
-      profiles = await response.json();
-      renderProfiles(profiles);
-    } catch (error) {
-      showError('Failed to load profiles: ' + error.message);
-    }
-  };
-
-  // Render profiles to the DOM
-  const renderProfiles = (profiles) => {
-    if (!profiles.length) {
-      profilesContainer.innerHTML = '<div class="loading">No profiles found</div>';
+  // Fetch profile from the API
+  const fetchProfile = async (npub = '') => {
+    if (!npub) {
+      profilesContainer.innerHTML = '<div class="loading">Please enter an npub to search</div>';
       return;
     }
 
-    profilesContainer.innerHTML = profiles.map(profile => `
-      <div class="profile-card">
-        <div class="profile-header">
-          <img 
-            src="${profile.picture || 'https://www.gravatar.com/avatar/00000000000000000000000000000000?d=mp&f=y'}" 
-            alt="${profile.name || 'Anonymous'}" 
-            class="profile-picture"
-            onerror="this.src='https://www.gravatar.com/avatar/00000000000000000000000000000000?d=mp&f=y'"
-          >
-          <div>
-            <div class="profile-name">${profile.name || 'Anonymous'}</div>
-            <div class="profile-pubkey">${truncatePubkey(profile.pubkey)}</div>
+    try {
+      const response = await fetch(`/api/profile/${encodeURIComponent(npub)}`);
+      if (!response.ok) {
+        const error = await response.json();
+        throw new Error(error.message || 'Failed to fetch profile');
+      }
+      
+      const data = await response.json();
+      if (data.status === 'success') {
+        // Unsubscribe from previous profile if exists
+        if (currentNpub && currentNpub !== npub) {
+          ws.unsubscribeFromProfile(currentNpub);
+        }
+        
+        // Update current npub and subscribe to updates
+        currentNpub = npub;
+        ws.subscribeToProfile(npub);
+        
+        renderProfile(data.profile);
+      } else {
+        throw new Error(data.message || 'Failed to load profile');
+      }
+    } catch (error) {
+      showError('Failed to load profile: ' + error.message);
+    }
+  };
+
+  // Render profile to the DOM
+  const renderProfile = (profile) => {
+    if (!profile) {
+      profilesContainer.innerHTML = '<div class="loading">No profile found</div>';
+      return;
+    }
+
+    const bannerStyle = profile.banner ? 
+      `background-image: url('${escapeHtml(profile.banner)}');` : 
+      'background-color: #2c3e50;';
+
+    const html = `
+      <div class="profile">
+        <div class="banner" style="${bannerStyle}"></div>
+        <div class="profile-content">
+          <div class="profile-picture-container">
+            <img 
+              src="${escapeHtml(profile.picture || '')}"
+              class="profile-picture"
+              alt="${escapeHtml(profile.name || 'Profile Picture')}"
+            >
           </div>
-        </div>
-        ${profile.about ? `<div class="profile-about">${escapeHtml(profile.about)}</div>` : ''}
-        <div class="profile-meta">
-          <div class="meta-item">
-            <i class="fas fa-clock"></i>
-            <span>Updated ${formatDate(profile.updated_at)}</span>
-          </div>
-          <div class="meta-item">
-            <i class="fas fa-link"></i>
-            <span>IPFS: ${truncateIpfs(profile.ipfs_id)}</span>
+          <div class="profile-info">
+            <h2>${escapeHtml(profile.name || 'Anonymous')}</h2>
+            <p class="username">@${escapeHtml(profile.username || 'anonymous')}</p>
+            <p class="about">${escapeHtml(profile.about || '')}</p>
           </div>
         </div>
       </div>
-    `).join('');
+    `;
+
+    profilesContainer.innerHTML = html;
   };
 
   // Helper functions
-  const truncatePubkey = (pubkey) => {
-    if (!pubkey) return '';
-    return `${pubkey.slice(0, 8)}...${pubkey.slice(-8)}`;
-  };
-
-  const truncateIpfs = (ipfs) => {
-    if (!ipfs) return 'Not available';
-    return `${ipfs.slice(0, 6)}...${ipfs.slice(-6)}`;
-  };
-
-  const formatDate = (date) => {
-    if (!date) return 'Unknown';
-    return new Date(date).toLocaleString();
-  };
-
   const escapeHtml = (unsafe) => {
     return unsafe
       .replace(/&/g, "&amp;")
@@ -83,20 +84,36 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   const showError = (message) => {
-    profilesContainer.innerHTML = `<div class="error">${message}</div>`;
+    profilesContainer.innerHTML = `<div class="error">${escapeHtml(message)}</div>`;
   };
 
   // Event listeners
   searchButton.addEventListener('click', () => {
-    fetchProfiles(searchInput.value.trim());
+    fetchProfile(searchInput.value.trim());
   });
 
   searchInput.addEventListener('keypress', (e) => {
     if (e.key === 'Enter') {
-      fetchProfiles(searchInput.value.trim());
+      fetchProfile(searchInput.value.trim());
     }
   });
 
-  // Initial load
-  fetchProfiles();
+  // WebSocket event listeners
+  window.addEventListener('profileUpdate', (event) => {
+    const { npub, profile } = event.detail;
+    if (npub === currentNpub) {
+      renderProfile(profile);
+    }
+  });
+
+  window.addEventListener('imageUpdate', (event) => {
+    const { npub, cid } = event.detail;
+    if (npub === currentNpub) {
+      // Refresh the profile to get the updated image
+      fetchProfile(npub);
+    }
+  });
+
+  // Show initial message
+  profilesContainer.innerHTML = '<div class="loading">Enter an npub to search for a profile</div>';
 });

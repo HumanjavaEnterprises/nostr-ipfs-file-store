@@ -29,6 +29,6 @@ Thumbs.db
 logs/
 *.log
 
-# Build
-dist/
-build/
+# Keep dist directory for deployment
+# dist/
+# build/

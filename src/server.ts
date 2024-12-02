@@ -1,5 +1,4 @@
 import express from 'express';
-import { create } from 'ipfs-http-client';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { SimplePool, nip19, Filter, getPublicKey, getSignature } from 'nostr-tools';
@@ -12,6 +11,9 @@ import helmet from 'helmet';
 import { metricsRoutes } from './routes/metrics.js';
 import { configureSecurityMiddleware } from './config/security.config.js';
 import { logger } from './services/logger.js';
+import { createServer } from 'http';
+import { WebSocketService } from './services/websocket.js';
+import { IPFSService } from './services/ipfs.js';
 
 // Helper function to convert hex to Uint8Array
 function hexToBytes(hex: string): Uint8Array {
@@ -60,8 +62,25 @@ app.use(express.urlencoded({ extended: true }));
 // Configure security middleware
 configureSecurityMiddleware(app);
 
-// Create IPFS client
-const ipfs = create({ url: 'http://localhost:5001' });
+// Add security middleware
+app.use((req, res, next) => {
+  // Content Security Policy
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'self'; " +
+    "img-src 'self' data: https: http:; " +
+    "style-src 'self' 'unsafe-inline'; " +
+    "script-src 'self' 'unsafe-inline'; " +
+    "script-src-attr 'self' 'unsafe-inline'; " +
+    "connect-src 'self' ws: wss:;"
+  );
+  
+  // Allow cross-origin images
+  res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  
+  next();
+});
 
 // Create a Nostr connection pool
 const pool = new SimplePool() as any;  
@@ -72,6 +91,13 @@ const RELAYS = [
   'wss://nos.lol',
   'wss://relay.nostr.band'
 ];
+
+// Create HTTP server
+const server = createServer(app);
+
+// Initialize WebSocket service
+const wsService = WebSocketService.getInstance();
+wsService.initialize(server);
 
 // Serve static files from the public directory
 app.use(express.static(path.join(__dirname, 'public')));
@@ -101,80 +127,124 @@ async function fetchProfileMetadata(pubkey: string) {
       return null;
     }
 
-    return JSON.parse(metadata.content);
+    try {
+      const profile = JSON.parse(metadata.content);
+      
+      // Process image URLs for immediate display
+      if (profile.picture) {
+        profile.picture = ensureValidImageUrl(profile.picture);
+      }
+      if (profile.banner) {
+        profile.banner = ensureValidImageUrl(profile.banner);
+      }
+
+      // Store images in IPFS asynchronously
+      storeImagesInIPFS(profile).catch(error => {
+        logger.error('Error storing images in IPFS:', error);
+      });
+      
+      return profile;
+    } catch (error) {
+      logger.error('Error parsing profile metadata:', error);
+      return null;
+    }
   } catch (error) {
-    console.error('Error fetching profile:', error);
+    logger.error('Error fetching profile metadata:', error);
     return null;
   }
 }
 
-// Helper function to get event count
-async function getEventCount(pubkey: string, kind: number, withReferences?: boolean, withMedia?: boolean) {
+// Function to store images in IPFS asynchronously
+async function storeImagesInIPFS(profile: Record<string, any>): Promise<void> {
   try {
-    const filter: Filter = {
-      kinds: [kind],
-      authors: [pubkey]
-    };
-
-    const events = await Promise.race([
-      new Promise<Event[]>(resolve => setTimeout(() => resolve([]), 5000)),
-      new Promise<Event[]>(resolve => {
-        const events: Event[] = [];
-        const sub = pool.subscribeMany(RELAYS, [{...filter}], {
-          onevent(event: Event) {
-            events.push(event);
-          },
-          oneose() {
-            resolve(events);
-          }
-        });
-        setTimeout(() => sub.close(), 3000);
-      })
-    ]);
-
-    if (withReferences || withMedia) {
-      return events.filter(event => {
-        const hasReferences = withReferences ? event.tags.some(tag => tag[0] === 'e') : true;
-        const hasMedia = withMedia ? event.tags.some(tag => tag[0] === 'r') : true;
-        return hasReferences && hasMedia;
-      }).length;
+    const ipfsService = new IPFSService();
+    const updatedProfile = await ipfsService.storeProfileImages(profile);
+    
+    // If we successfully stored the images in IPFS, broadcast the update
+    if (updatedProfile.picture_ipfs || updatedProfile.banner_ipfs) {
+      logger.info('Successfully stored profile images in IPFS:', {
+        picture_ipfs: updatedProfile.picture_ipfs,
+        banner_ipfs: updatedProfile.banner_ipfs
+      });
+      
+      // Broadcast the update through WebSocket
+      broadcastProfileUpdate(updatedProfile);
     }
-
-    return events.length;
   } catch (error) {
-    console.error('Error getting event count:', error);
-    return 0;
+    logger.error('Error storing images in IPFS:', error);
   }
 }
 
-// Helper function to get zaps count
-async function getZapsCount(pubkey: string) {
+// Function to broadcast profile updates
+function broadcastProfileUpdate(profile: Record<string, any>): void {
+  // Get WebSocket service
+  const wss = WebSocketService.getInstance();
+  
+  // Broadcast to all connected clients
+  wss.broadcast(JSON.stringify({
+    type: 'profile_update',
+    data: {
+      profile: profile
+    }
+  }));
+}
+
+// Helper function to ensure valid image URLs
+function ensureValidImageUrl(url: string): string {
+  if (!url) return '';
+  
   try {
-    const filter: Filter = {
-      kinds: [9735],
-      '#p': [pubkey]
-    };
+    // Handle IPFS URLs first
+    if (url.startsWith('ipfs://')) {
+      return url.replace('ipfs://', 'https://cloudflare-ipfs.com/ipfs/');
+    }
+    
+    // If it's a CID directly
+    if (url.match(/^Qm[1-9A-Za-z]{44}$|^b[A-Za-z2-7]{58}$|^B[A-Za-z2-7]{58}$|^z[1-9A-Za-z]{48}$|^F[0-9A-F]{50}$/i)) {
+      return `https://cloudflare-ipfs.com/ipfs/${url}`;
+    }
+    
+    // Check if it's already a gateway URL
+    if (url.includes('/ipfs/')) {
+      return url;
+    }
+    
+    // For regular URLs, validate and return as is
+    new URL(url);
+    return url;
+  } catch {
+    // If all else fails, return the original URL
+    return url;
+  }
+}
 
-    const events = await Promise.race([
-      new Promise<Event[]>(resolve => setTimeout(() => resolve([]), 5000)),
-      new Promise<Event[]>(resolve => {
-        const events: Event[] = [];
-        const sub = pool.subscribeMany(RELAYS, [{...filter}], {
-          onevent(event: Event) {
-            events.push(event);
-          },
-          oneose() {
-            resolve(events);
-          }
-        });
-        setTimeout(() => sub.close(), 3000);
-      })
-    ]);
+// Subscribe to profile updates
+async function subscribeToProfile(npub: string) {
+  try {
+    const decoded = nip19.decode(npub);
+    if (decoded.type !== 'npub') {
+      throw new Error('Invalid npub format');
+    }
 
-    return events.length;
+    const pubkey = decoded.data;
+    const sub = pool.sub(RELAYS, [{
+      kinds: [0],
+      authors: [pubkey]
+    }]);
+
+    sub.on('event', (event: Event) => {
+      try {
+        const profile = JSON.parse(event.content);
+        broadcastProfileUpdate(profile);
+      } catch (error) {
+        logger.error('Error handling profile update:', error);
+      }
+    });
+
+    return true;
   } catch (error) {
-    console.error('Error getting zaps count:', error);
-    return 0;
+    logger.error('Error subscribing to profile:', error);
+    return null;
   }
 }
 
@@ -208,32 +278,18 @@ app.get('/api/profile/:npub', async (req, res) => {
       });
     }
 
+    // Subscribe to future updates for this profile
+    subscribeToProfile(npub);
+
     res.json({
       status: 'success',
-      profile: {
-        name: profile.name,
-        about: profile.about,
-        picture: profile.picture,
-        banner: profile.banner,
-        website: profile.website,
-        nip05: profile.nip05,
-        lud16: profile.lud16,
-        stats: {
-          notes: await getEventCount(pubkey, 1),  
-          replies: await getEventCount(pubkey, 1, true),  
-          reads: 0,  
-          media: await getEventCount(pubkey, 1, false, true),  
-          zaps: await getZapsCount(pubkey),
-          relays: 5  
-        },
-        joinedAt: profile.created_at || null,
-      }
+      profile
     });
-  } catch (error: any) {
-    console.error('Error:', error);
+  } catch (error) {
+    logger.error('Error in /api/profile/:npub:', error);
     res.status(500).json({
       status: 'error',
-      message: error?.message || 'An unknown error occurred'
+      message: 'Internal server error'
     });
   }
 });
@@ -323,6 +379,6 @@ app.use((err: Error, req: express.Request, res: express.Response, next: express.
 
 app.use(errorHandler);
 
-app.listen(port, () => {
+server.listen(port, () => {
   console.log(`Server running at http://localhost:${port}`);
 });

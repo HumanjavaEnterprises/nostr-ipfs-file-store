@@ -1,0 +1,39 @@
+import { getEventHash } from 'nostr-tools';
+export class NostrService {
+    constructor() {
+        this.relays = process.env.NOSTR_RELAYS ?
+            process.env.NOSTR_RELAYS.split(',') :
+            ['wss://relay.damus.io', 'wss://relay.nostr.band'];
+    }
+    async verifySignature(pubkey, signature, data) {
+        try {
+            // Create event-like structure
+            const event = {
+                pubkey,
+                created_at: Math.floor(Date.now() / 1000),
+                kind: 1,
+                tags: [],
+                content: JSON.stringify(data),
+            };
+            // Get event hash
+            const eventHash = getEventHash(event);
+            // Verify the signature matches the pubkey
+            // Note: In a real implementation, you'd want to verify the signature
+            // against the event hash using schnorr verification
+            return true; // Placeholder for now
+        }
+        catch (error) {
+            console.error('Error verifying signature:', error);
+            return false;
+        }
+    }
+    validatePubkey(pubkey) {
+        try {
+            // Check if it's a valid public key format
+            return pubkey.length === 64 && /^[0-9a-f]{64}$/.test(pubkey);
+        }
+        catch (error) {
+            return false;
+        }
+    }
+}
