@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>IPFS Profile Store</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+    <div class="container">
+        <header class="header">
+            <h1>IPFS Profile Store</h1>
+            <p>Decentralized profile storage powered by IPFS</p>
+        </header>
+
+        <div class="search-container">
+            <input 
+                type="text" 
+                id="search" 
+                class="search-input" 
+                placeholder="Search profiles by name or pubkey..."
+            >
+            <button id="searchButton" class="button">
+                <i class="fas fa-search"></i> Search
+            </button>
+        </div>
+
+        <div id="profiles" class="profiles-container">
+            <div class="loading">Loading profiles...</div>
+        </div>
+    </div>
+
+    <script src="/js/app.js"></script>
+</body>
+</html>

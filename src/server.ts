@@ -2,11 +2,16 @@ import express from 'express';
 import { create } from 'ipfs-http-client';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { SimplePool, nip19, Event, Filter, getPublicKey, finalizeEvent, type UnsignedEvent } from 'nostr-tools';
+import { SimplePool, nip19, Filter, getPublicKey, getSignature } from 'nostr-tools';
+import { Event, UnsignedEvent } from './types/nostr.js';
 import { updateRateLimiter, validateUpdateRequest, errorHandler } from './middleware.js';
 import { Metadata } from './schemas.js';
-import * as secp256k1 from '@noble/secp256k1';
 import { sha256 } from '@noble/hashes/sha256';
+import cors from 'cors';
+import helmet from 'helmet';
+import { metricsRoutes } from './routes/metrics.js';
+import { configureSecurityMiddleware } from './config/security.config.js';
+import { logger } from './services/logger.js';
 
 // Helper function to convert hex to Uint8Array
 function hexToBytes(hex: string): Uint8Array {
@@ -19,7 +24,7 @@ function bytesToHex(bytes: Uint8Array): string {
 }
 
 // Helper function to get event hash
-function getEventHash(event: any): string {
+function getEventHash(event: UnsignedEvent): string {
   const arr = [
     0,
     event.pubkey,
@@ -35,8 +40,9 @@ function getEventHash(event: any): string {
 
 // Helper function to sign event
 async function signEvent(event: UnsignedEvent, privateKeyHex: string): Promise<string> {
-  const signedEvent = finalizeEvent(event, hexToBytes(privateKeyHex));
-  return signedEvent.sig;
+  const eventId = getEventHash(event);
+  const sig = getSignature(event, privateKeyHex);
+  return sig;
 }
 
 const __filename = fileURLToPath(import.meta.url);
@@ -44,6 +50,18 @@ const __dirname = path.dirname(__filename);
 
 const app = express();
 const port = process.env.PORT || 3001;
+
+// Basic middleware
+app.use(helmet());
+app.use(cors());
+app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
+
+// Configure security middleware
+configureSecurityMiddleware(app);
+
+// Create IPFS client
+const ipfs = create({ url: 'http://localhost:5001' });
 
 // Create a Nostr connection pool
 const pool = new SimplePool() as any;  
@@ -55,18 +73,16 @@ const RELAYS = [
   'wss://relay.nostr.band'
 ];
 
-// Middleware
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
-app.use(express.static(path.join(__dirname, '../public')));
+// Serve static files from the public directory
+app.use(express.static(path.join(__dirname, 'public')));
 
-// Create IPFS client
-const ipfs = create({ url: 'http://localhost:5001' });
-
-// Root route - serves the dashboard
+// Root route - serves the profile viewer
 app.get('/', (req, res) => {
-  res.sendFile(path.join(__dirname, '../public/index.html'));
+  res.sendFile(path.join(__dirname, 'public/index.html'));
 });
+
+// API routes
+app.use('/metrics', metricsRoutes);
 
 // Health check endpoint
 app.get('/health', (req, res) => {
@@ -234,10 +250,11 @@ app.post('/api/profile/update',
         throw new Error('Invalid nsec format');
       }
       const privateKey = decoded.data as string;
-      const publicKey = getPublicKey(hexToBytes(privateKey));
+      // Get public key from private key
+      const publicKey = getPublicKey(privateKey);
 
       // Create the event template
-      const event: UnsignedEvent = {
+      const eventTemplate: UnsignedEvent = {
         kind: 0,
         pubkey: publicKey,
         created_at: Math.floor(Date.now() / 1000),
@@ -246,25 +263,31 @@ app.post('/api/profile/update',
       };
 
       // Sign the event
-      const signedEvent = finalizeEvent(event, hexToBytes(privateKey));
+      const sig = await signEvent(eventTemplate, privateKey);
+      const event: Event = {
+        ...eventTemplate,
+        id: getEventHash(eventTemplate),
+        sig
+      };
 
       // Track publish attempts
       let publishedTo = 0;
-      const minRelays = 1; // Minimum number of successful relays required
+      let lastError = null;
 
       // Publish to relay.maiqr.app and wait for confirmation
-      const pub = pool.publish(['wss://relay.maiqr.app'], signedEvent);
+      const pub = pool.publish(['wss://relay.maiqr.app'], event);
       
       const success = await Promise.race([
         new Promise(resolve => setTimeout(() => resolve(false), 5000)),
         new Promise(resolve => {
           pub.on('ok', () => {
             publishedTo++;
-            resolve(publishedTo >= minRelays);
+            resolve(publishedTo >= 1);
           });
           pub.on('failed', (relay: string, reason: string) => {
             console.error(`Failed to publish to ${relay}:`, reason);
-            resolve(publishedTo >= minRelays);
+            lastError = reason;
+            resolve(publishedTo >= 1);
           });
         })
       ]);
@@ -279,7 +302,8 @@ app.post('/api/profile/update',
         res.status(503).json({
           status: 'error',
           message: 'Failed to publish to enough relays',
-          publishedTo
+          publishedTo,
+          lastError
         });
       }
     } catch (error: any) {
@@ -291,7 +315,12 @@ app.post('/api/profile/update',
     }
 });
 
-// Error handling middleware should be last
+// Error handling
+app.use((err: Error, req: express.Request, res: express.Response, next: express.NextFunction) => {
+    logger.logError(err);
+    res.status(500).json({ error: 'Internal server error' });
+});
+
 app.use(errorHandler);
 
 app.listen(port, () => {

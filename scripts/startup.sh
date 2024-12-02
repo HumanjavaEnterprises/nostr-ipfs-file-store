@@ -9,6 +9,10 @@ npm run build
 # Create logs directory if it doesn't exist
 mkdir -p logs
 
+# Clean up old compressed logs if they exist
+echo "Cleaning up old logs..."
+find logs -name "*.gz" -mtime +15 -exec rm {} \;
+
 # Start IPFS daemon if not running
 if ! pgrep -x "ipfs" > /dev/null
 then
@@ -23,11 +27,16 @@ fi
 echo "Starting application with PM2..."
 cd ..  # Move to parent directory
 echo "Current directory: $(pwd)"
-echo "Checking if server.js exists:"
-ls -l dist/server.js || echo "server.js not found!"
 
-pm2 delete ipfs-profile-store 2>/dev/null || true  # Clean up any existing process
-NODE_OPTIONS="--experimental-specifier-resolution=node" pm2 start npm --name "ipfs-profile-store" -- run start
+# Clean up any existing process
+pm2 delete ipfs-profile-store 2>/dev/null || true
+
+# Start with ecosystem config
+NODE_ENV=development pm2 start ecosystem.config.cjs
+
+# Ensure PM2 saves the current process list
+pm2 save
+
 cd - # Return to previous directory
 
 # Wait for server to be ready (try for 30 seconds)
@@ -50,10 +59,6 @@ if [ $attempt -gt $max_attempts ]; then
     exit 1
 fi
 
-echo "✨ Development environment is ready!"
-echo "📝 View logs with: pm2 logs ipfs-profile-store"
-echo "📊 Monitor with: pm2 monit"
-echo "⛔ To shut down, run: ./scripts/shutdown.sh"
-
-# Show current status
-pm2 list
+echo "📊 View process status with: pm2 status"
+echo "📜 View logs with: pm2 logs ipfs-profile-store"
+echo "🔄 Monitor processes with: pm2 monit"

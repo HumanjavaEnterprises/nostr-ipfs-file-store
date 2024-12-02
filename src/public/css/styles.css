@@ -1,0 +1,165 @@
+:root {
+  --bg-color: #1a1b26;
+  --text-color: #a9b1d6;
+  --accent-color: #7aa2f7;
+  --border-color: #414868;
+  --card-bg: #24283b;
+  --success-color: #9ece6a;
+  --error-color: #f7768e;
+}
+
+body {
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
+  background-color: var(--bg-color);
+  color: var(--text-color);
+  line-height: 1.6;
+  margin: 0;
+  padding: 20px;
+}
+
+.container {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 20px;
+}
+
+.header {
+  text-align: center;
+  margin-bottom: 40px;
+}
+
+.header h1 {
+  color: var(--accent-color);
+  margin-bottom: 10px;
+}
+
+.profile-card {
+  background-color: var(--card-bg);
+  border-radius: 8px;
+  padding: 20px;
+  margin-bottom: 20px;
+  border: 1px solid var(--border-color);
+  transition: transform 0.2s;
+}
+
+.profile-card:hover {
+  transform: translateY(-2px);
+}
+
+.profile-header {
+  display: flex;
+  align-items: center;
+  margin-bottom: 15px;
+}
+
+.profile-picture {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  margin-right: 15px;
+  object-fit: cover;
+  border: 2px solid var(--accent-color);
+}
+
+.profile-name {
+  font-size: 1.2em;
+  font-weight: 600;
+  color: var(--accent-color);
+}
+
+.profile-pubkey {
+  font-family: monospace;
+  color: var(--text-color);
+  opacity: 0.8;
+  font-size: 0.9em;
+}
+
+.profile-about {
+  margin: 15px 0;
+  line-height: 1.6;
+}
+
+.profile-meta {
+  display: flex;
+  gap: 20px;
+  margin-top: 15px;
+  padding-top: 15px;
+  border-top: 1px solid var(--border-color);
+}
+
+.meta-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.meta-item i {
+  color: var(--accent-color);
+}
+
+.search-container {
+  margin-bottom: 30px;
+  display: flex;
+  gap: 10px;
+}
+
+.search-input {
+  flex: 1;
+  padding: 12px;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background-color: var(--card-bg);
+  color: var(--text-color);
+  font-size: 1em;
+}
+
+.search-input:focus {
+  outline: none;
+  border-color: var(--accent-color);
+}
+
+.button {
+  padding: 12px 24px;
+  border-radius: 6px;
+  border: none;
+  background-color: var(--accent-color);
+  color: var(--bg-color);
+  cursor: pointer;
+  font-weight: 500;
+  transition: opacity 0.2s;
+}
+
+.button:hover {
+  opacity: 0.9;
+}
+
+.loading {
+  text-align: center;
+  padding: 20px;
+  color: var(--text-color);
+}
+
+.error {
+  color: var(--error-color);
+  padding: 10px;
+  border-radius: 6px;
+  margin: 10px 0;
+}
+
+.success {
+  color: var(--success-color);
+  padding: 10px;
+  border-radius: 6px;
+  margin: 10px 0;
+}
+
+@media (max-width: 768px) {
+  .container {
+    padding: 10px;
+  }
+  
+  .profile-meta {
+    flex-direction: column;
+    gap: 10px;
+  }
+}

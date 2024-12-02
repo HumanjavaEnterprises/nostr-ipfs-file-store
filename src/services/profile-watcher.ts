@@ -3,7 +3,7 @@ import { EventEmitter } from 'events';
 
 // Define subscription interface based on nostr-tools usage
 interface NostrSubscription {
-  close: () => void;
+  unsub: () => void;
 }
 
 export interface NostrProfile {
@@ -91,25 +91,24 @@ export class ProfileWatcher extends EventEmitter {
     const checkRelay = async (url: string): Promise<boolean> => {
       try {
         let isConnected = false;
-        const sub = this.pool.subscribeMany(
+        const sub = this.pool.sub(
           [url],
-          [{ kinds: [0], limit: 1 }],
-          {
-            onevent: () => {
-              isConnected = true;
-            }
-          }
+          [{ kinds: [0], limit: 1 }]
         );
+
+        sub.on('event', () => {
+          isConnected = true;
+        });
 
         return new Promise<boolean>((resolve) => {
           const timeout = setTimeout(() => {
-            sub.close();
+            sub.unsub();
             resolve(isConnected);
           }, 3000);
 
           setTimeout(() => {
             clearTimeout(timeout);
-            sub.close();
+            sub.unsub();
             resolve(isConnected);
           }, 2000);
         });
@@ -197,16 +196,14 @@ export class ProfileWatcher extends EventEmitter {
     }
 
     console.log(`Subscribing to ${activeRelays.join(', ')} for ${pubkey}`);
-    const sub = this.pool.subscribeMany(
+    const sub = this.pool.sub(
       activeRelays,
-      [filter],
-      {
-        onevent: this.handleProfileEvent.bind(this),
-        oneose: () => {
-          console.log(`Initial load complete for ${pubkey}`);
-        }
-      }
+      [filter]
     );
+
+    sub.on('event', (event: Event) => {
+      this.handleProfileEvent(event);
+    });
 
     this.subscriptions.set(pubkey, sub);
   }
@@ -214,7 +211,7 @@ export class ProfileWatcher extends EventEmitter {
   async unwatchProfile(pubkey: string): Promise<void> {
     const sub = this.subscriptions.get(pubkey);
     if (sub) {
-      sub.close();
+      sub.unsub();
       this.subscriptions.delete(pubkey);
     }
   }
@@ -234,7 +231,7 @@ export class ProfileWatcher extends EventEmitter {
   cleanup(): void {
     // Clean up subscriptions
     for (const sub of this.subscriptions.values()) {
-      sub.close();
+      sub.unsub();
     }
     this.subscriptions.clear();
     this.profiles.clear();
