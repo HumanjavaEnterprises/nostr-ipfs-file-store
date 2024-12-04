@@ -1,9 +1,9 @@
-# IPFS Profile Store
+# Nostr IPFS File Store
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![GitHub issues](https://img.shields.io/github/issues/HumanjavaEnterprises/ipfs.noster-file-store)](https://github.com/HumanjavaEnterprises/ipfs.noster-file-store/issues)
-[![GitHub stars](https://img.shields.io/github/stars/HumanjavaEnterprises/ipfs.noster-file-store)](https://github.com/HumanjavaEnterprises/ipfs.noster-file-store/stargazers)
-[![Node version](https://img.shields.io/node/v/ipfs.noster-file-store)](https://nodejs.org)
+[![GitHub issues](https://img.shields.io/github/issues/HumanjavaEnterprises/nostr-ipfs-file-store)](https://github.com/HumanjavaEnterprises/nostr-ipfs-file-store/issues)
+[![GitHub stars](https://img.shields.io/github/stars/HumanjavaEnterprises/nostr-ipfs-file-store)](https://github.com/HumanjavaEnterprises/nostr-ipfs-file-store/stargazers)
+[![Node version](https://img.shields.io/node/v/nostr-ipfs-file-store)](https://nodejs.org)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg?style=flat-square)](http://makeapullrequest.com)
 
 An open-source, decentralized profile storage solution that integrates IPFS with Nostr for secure, permanent storage of profile data and images. Built by the community, for the community.
@@ -38,8 +38,8 @@ We believe in the power of open collaboration and transparency. This project aim
 
 ```bash
 # Clone the repository
-git clone https://github.com/HumanjavaEnterprises/ipfs.noster-file-store.git
-cd ipfs.noster-file-store
+git clone https://github.com/HumanjavaEnterprises/nostr-ipfs-file-store.git
+cd nostr-ipfs-file-store
 
 # Install dependencies
 npm install
@@ -64,8 +64,8 @@ The service runs three main components:
 
 ```bash
 # Clone the repository
-git clone https://github.com/HumanjavaEnterprises/ipfs.noster-file-store.git
-cd ipfs.noster-file-store
+git clone https://github.com/HumanjavaEnterprises/nostr-ipfs-file-store.git
+cd nostr-ipfs-file-store
 
 # Install dependencies
 npm install
@@ -239,7 +239,7 @@ Security is a top priority. We follow these principles:
 
 - Join our [Discord](your-discord-link)
 - Follow us on [Twitter](your-twitter-link)
-- Star us on [GitHub](https://github.com/HumanjavaEnterprises/ipfs.noster-file-store)
+- Star us on [GitHub](https://github.com/HumanjavaEnterprises/nostr-ipfs-file-store)
 
 ## 📜 License
 
@@ -251,4 +251,4 @@ Built with love by the Nostr community. Special thanks to:
 - [Nostr Protocol](https://github.com/nostr-protocol/nostr)
 - [IPFS](https://ipfs.tech/)
 - [Helia](https://github.com/ipfs/helia)
-- All our [contributors](https://github.com/HumanjavaEnterprises/ipfs.noster-file-store/graphs/contributors)
+- All our [contributors](https://github.com/HumanjavaEnterprises/nostr-ipfs-file-store/graphs/contributors)

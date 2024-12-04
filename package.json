@@ -1,5 +1,5 @@
 {
-  "name": "ipfs.noster-file-store",
+  "name": "nostr-ipfs-file-store",
   "version": "1.0.0",
   "description": "IPFS Profile Store with Nostr Integration",
   "main": "dist/server.js",
