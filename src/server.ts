@@ -14,6 +14,8 @@ import { logger } from './services/logger.js';
 import { createServer } from 'http';
 import { WebSocketService } from './services/websocket.js';
 import { IPFSService } from './services/ipfs.js';
+import { DefaultAssetsService } from './services/default-assets.js';
+import multer from 'multer';
 
 // Helper function to convert hex to Uint8Array
 function hexToBytes(hex: string): Uint8Array {
@@ -99,6 +101,25 @@ const server = createServer(app);
 const wsService = WebSocketService.getInstance();
 wsService.initialize(server);
 
+// Initialize DefaultAssetsService
+const defaultAssetsService = DefaultAssetsService.getInstance();
+
+// In development, we'll wait to upload the default avatar until IPFS is ready
+if (process.env.NODE_ENV === 'development') {
+  logger.info('Development mode: Default avatar will be uploaded when IPFS node is ready');
+} else {
+  // In production, attempt to upload immediately
+  defaultAssetsService.uploadDefaultAvatarToIPFS()
+    .then(cid => {
+      if (cid) {
+        logger.info(`Default avatar uploaded to IPFS with CID: ${cid}`);
+      }
+    })
+    .catch(error => {
+      logger.error('Failed to upload default avatar to IPFS:', error);
+    });
+}
+
 // Serve static files from the public directory
 app.use(express.static(path.join(__dirname, 'public')));
 
@@ -111,8 +132,13 @@ app.get('/', (req, res) => {
 app.use('/metrics', metricsRoutes);
 
 // Health check endpoint
-app.get('/health', (req, res) => {
-  res.json({ status: 'healthy' });
+app.get('/api/health', (req, res) => {
+  const ipfsService = IPFSService.getInstance();
+  res.json({
+    status: 'ok',
+    timestamp: new Date().toISOString(),
+    ipfs: ipfsService.isReady() ? 'connected' : 'initializing'
+  });
 });
 
 // Helper function to fetch profile metadata
@@ -157,18 +183,30 @@ async function fetchProfileMetadata(pubkey: string) {
 // Function to store images in IPFS asynchronously
 async function storeImagesInIPFS(profile: Record<string, any>): Promise<void> {
   try {
-    const ipfsService = new IPFSService();
-    const updatedProfile = await ipfsService.storeProfileImages(profile);
+    const ipfsService = IPFSService.getInstance();
     
-    // If we successfully stored the images in IPFS, broadcast the update
-    if (updatedProfile.picture_ipfs || updatedProfile.banner_ipfs) {
-      logger.info('Successfully stored profile images in IPFS:', {
-        picture_ipfs: updatedProfile.picture_ipfs,
-        banner_ipfs: updatedProfile.banner_ipfs
-      });
-      
-      // Broadcast the update through WebSocket
-      broadcastProfileUpdate(updatedProfile);
+    // Handle profile picture
+    if (profile.picture) {
+      const response = await fetch(profile.picture);
+      const arrayBuffer = await response.arrayBuffer();
+      const buffer = Buffer.from(arrayBuffer);
+      const result = await ipfsService.addBuffer(buffer);
+      if (result?.cid) {
+        const gateway = await ipfsService.getPublicGatewayUrl();
+        profile.picture = `${gateway}/ipfs/${result.cid}`;
+      }
+    }
+
+    // Handle banner
+    if (profile.banner) {
+      const response = await fetch(profile.banner);
+      const arrayBuffer = await response.arrayBuffer();
+      const buffer = Buffer.from(arrayBuffer);
+      const result = await ipfsService.addBuffer(buffer);
+      if (result?.cid) {
+        const gateway = await ipfsService.getPublicGatewayUrl();
+        profile.banner = `${gateway}/ipfs/${result.cid}`;
+      }
     }
   } catch (error) {
     logger.error('Error storing images in IPFS:', error);
@@ -369,6 +407,42 @@ app.post('/api/profile/update',
         message: error?.message || 'An unknown error occurred'
       });
     }
+});
+
+// Initialize multer for file uploads
+const upload = multer({ 
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: 5 * 1024 * 1024 // 5MB limit
+  }
+});
+
+// File upload endpoint
+app.post('/api/upload', upload.single('file'), async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ error: 'No file uploaded' });
+    }
+
+    const ipfsService = IPFSService.getInstance();
+    const result = await ipfsService.addBuffer(req.file.buffer);
+    
+    if (!result?.cid) {
+      return res.status(500).json({ error: 'Failed to upload to IPFS' });
+    }
+
+    const gateway = await ipfsService.getPublicGatewayUrl();
+    const ipfsUrl = `${gateway}/ipfs/${result.cid}`;
+
+    res.json({
+      success: true,
+      cid: result.cid,
+      url: ipfsUrl
+    });
+  } catch (error) {
+    logger.error('Error uploading file:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
 });
 
 // Error handling

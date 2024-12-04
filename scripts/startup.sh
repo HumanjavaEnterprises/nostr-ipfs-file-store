@@ -1,64 +1,211 @@
 #!/bin/bash
 
-echo "🚀 Starting IPFS Profile Store Development Environment..."
+# Colors for output
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+NC='\033[0m' # No Color
 
-# Build the project
-echo "Building TypeScript..."
-npm run build
+# Script directory
+SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
+PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 
-# Create logs directory if it doesn't exist
-mkdir -p logs
+# Environment file
+ENV_FILE="$PROJECT_ROOT/.env"
+KEYS_DIR="$PROJECT_ROOT/.keys"
+PROFILE_FILE="$KEYS_DIR/nostr_profile.json"
 
-# Clean up old compressed logs if they exist
-echo "Cleaning up old logs..."
-find logs -name "*.gz" -mtime +15 -exec rm {} \;
+# PM2 process name
+PM2_NAME="nostr-ipfs-file-store"
 
-# Start IPFS daemon if not running
-if ! pgrep -x "ipfs" > /dev/null
-then
-    echo "Starting IPFS daemon..."
-    ipfs daemon &
-    sleep 5  # Give IPFS daemon time to start
-else
-    echo "IPFS daemon already running..."
-fi
+# Default environment
+ENVIRONMENT="development"
 
-# Start the application with PM2
-echo "Starting application with PM2..."
-cd ..  # Move to parent directory
-echo "Current directory: $(pwd)"
-
-# Clean up any existing process
-pm2 delete ipfs.noster-file-store 2>/dev/null || true
-
-# Start with ecosystem config
-NODE_ENV=development pm2 start ecosystem.config.cjs
-
-# Ensure PM2 saves the current process list
-pm2 save
-
-cd - # Return to previous directory
-
-# Wait for server to be ready (try for 30 seconds)
-echo "Waiting for server to be ready..."
-max_attempts=30
-attempt=1
-while [ $attempt -le $max_attempts ]; do
-    if curl -s http://localhost:3001/health | grep -q "healthy"; then
-        echo "✅ Server is up and healthy!"
-        break
-    fi
-    echo "Attempt $attempt/$max_attempts: Server not ready yet..."
-    sleep 1
-    attempt=$((attempt + 1))
+# Parse command line arguments
+while [[ "$#" -gt 0 ]]; do
+    case $1 in
+        --env) ENVIRONMENT="$2"; shift ;;
+        *) echo -e "${RED}Unknown parameter: $1${NC}"; exit 1 ;;
+    esac
+    shift
 done
 
-if [ $attempt -gt $max_attempts ]; then
-    echo "❌ Server failed to start properly within 30 seconds"
-    echo "Check logs with: pm2 logs ipfs.noster-file-store"
-    exit 1
-fi
+# Function to check if PM2 is running
+check_pm2() {
+    if ! command -v pm2 &> /dev/null; then
+        echo -e "${RED}PM2 is not installed. Please install it first:${NC}"
+        echo -e "${YELLOW}npm install -g pm2${NC}"
+        exit 1
+    fi
+}
 
-echo "📊 View process status with: pm2 status"
-echo "📜 View logs with: pm2 logs ipfs.noster-file-store"
-echo "🔄 Monitor processes with: pm2 monit"
+# Function to check environment file
+check_env() {
+    if [ ! -f "$ENV_FILE" ]; then
+        echo -e "${RED}Environment file not found at $ENV_FILE${NC}"
+        if [ -f "$PROJECT_ROOT/.env.example" ]; then
+            echo -e "${YELLOW}Copying .env.example to .env${NC}"
+            cp "$PROJECT_ROOT/.env.example" "$ENV_FILE"
+        else
+            echo -e "${RED}No .env.example file found${NC}"
+            exit 1
+        fi
+    fi
+
+    # Check for Nostr profile
+    if [ ! -f "$PROFILE_FILE" ]; then
+        echo -e "${YELLOW}No Nostr profile found. Generating new profile...${NC}"
+        "$SCRIPT_DIR/generate-keys.sh" --env "$ENVIRONMENT"
+    fi
+
+    # Update environment file with Nostr keys if needed
+    if [ -f "$PROFILE_FILE" ]; then
+        local private_key
+        local public_key
+        
+        # Extract keys from profile
+        private_key=$(jq -r '.private_key' "$PROFILE_FILE")
+        public_key=$(jq -r '.public_key' "$PROFILE_FILE")
+        
+        # Update keys in .env file
+        if grep -q "^NOSTR_PRIVATE_KEY=" "$ENV_FILE"; then
+            sed -i "" "s|^NOSTR_PRIVATE_KEY=.*|NOSTR_PRIVATE_KEY=$private_key|" "$ENV_FILE"
+        else
+            echo "NOSTR_PRIVATE_KEY=$private_key" >> "$ENV_FILE"
+        fi
+        
+        if grep -q "^NOSTR_PUBLIC_KEY=" "$ENV_FILE"; then
+            sed -i "" "s|^NOSTR_PUBLIC_KEY=.*|NOSTR_PUBLIC_KEY=$public_key|" "$ENV_FILE"
+        else
+            echo "NOSTR_PUBLIC_KEY=$public_key" >> "$ENV_FILE"
+        fi
+    fi
+}
+
+# Function to check IPFS daemon
+check_ipfs() {
+    if ! command -v ipfs &> /dev/null; then
+        echo -e "${RED}IPFS is not installed. Please install it first:${NC}"
+        echo -e "${YELLOW}brew install ipfs${NC}"
+        exit 1
+    fi
+
+    # Initialize IPFS if needed
+    if [ ! -d "$PROJECT_ROOT/deploy/.ipfs" ]; then
+        echo -e "${YELLOW}Initializing IPFS...${NC}"
+        mkdir -p "$PROJECT_ROOT/deploy/.ipfs"
+        IPFS_PATH="$PROJECT_ROOT/deploy/.ipfs" ipfs init
+        IPFS_PATH="$PROJECT_ROOT/deploy/.ipfs" ipfs config Addresses.API "/ip4/0.0.0.0/tcp/5001"
+        IPFS_PATH="$PROJECT_ROOT/deploy/.ipfs" ipfs config Addresses.Gateway "/ip4/0.0.0.0/tcp/8080"
+        IPFS_PATH="$PROJECT_ROOT/deploy/.ipfs" ipfs config --json API.HTTPHeaders.Access-Control-Allow-Origin '["*"]'
+        IPFS_PATH="$PROJECT_ROOT/deploy/.ipfs" ipfs config --json API.HTTPHeaders.Access-Control-Allow-Methods '["PUT", "POST", "GET"]'
+    fi
+}
+
+# Function to check if configuration is needed
+check_configuration() {
+    local needs_config=false
+    local needs_build=false
+
+    # Check if .env file exists
+    if [ ! -f "$ENV_FILE" ]; then
+        echo -e "${YELLOW}Environment file not found.${NC}"
+        needs_config=true
+    fi
+
+    # Check if node_modules exists
+    if [ ! -d "$PROJECT_ROOT/node_modules" ]; then
+        echo -e "${YELLOW}Node modules not found.${NC}"
+        needs_config=true
+    fi
+
+    # Check if dist directory exists and is up to date
+    if [ ! -d "$PROJECT_ROOT/dist" ]; then
+        echo -e "${YELLOW}Dist directory not found.${NC}"
+        needs_build=true
+    else
+        # Check if any source file is newer than the dist directory
+        if find "$PROJECT_ROOT/src" -type f -newer "$PROJECT_ROOT/dist" 2>/dev/null | grep -q .; then
+            echo -e "${YELLOW}Source files have changed. Rebuilding...${NC}"
+            needs_build=true
+        fi
+    fi
+
+    # Run npm install if needed
+    if [ "$needs_config" = true ]; then
+        echo -e "${YELLOW}Installing dependencies...${NC}"
+        cd "$PROJECT_ROOT"
+        npm install
+        needs_build=true
+        echo -e "${GREEN}Dependencies installed.${NC}"
+    fi
+
+    # Build the project if needed
+    if [ "$needs_build" = true ]; then
+        echo -e "${YELLOW}Building project...${NC}"
+        cd "$PROJECT_ROOT"
+        npm run build
+        echo -e "${GREEN}Build complete.${NC}"
+    fi
+}
+
+# Function to setup logs
+setup_logs() {
+    # Create logs directory
+    mkdir -p "$PROJECT_ROOT/logs"
+    
+    # Clean up old compressed logs
+    echo -e "${GREEN}Cleaning up old logs...${NC}"
+    find "$PROJECT_ROOT/logs" -name "*.gz" -mtime +15 -exec rm {} \;
+}
+
+# Function to start the service
+start_service() {
+    echo -e "${GREEN}Starting application with PM2...${NC}"
+    cd "$PROJECT_ROOT"
+
+    # Clean up any existing processes
+    pm2 delete all 2>/dev/null || true
+
+    # Start with ecosystem config
+    NODE_ENV=$ENVIRONMENT pm2 start ecosystem.config.cjs
+
+    # Ensure PM2 saves the current process list
+    pm2 save
+
+    # Wait for server to be ready
+    echo -e "${GREEN}Waiting for server to be ready...${NC}"
+    max_attempts=30
+    attempt=1
+    while [ $attempt -le $max_attempts ]; do
+        if curl -s http://localhost:3001/api/health | grep -q "ok"; then
+            echo -e "${GREEN}✅ Server is up and healthy!${NC}"
+            break
+        fi
+        echo -e "${YELLOW}Attempt $attempt/$max_attempts: Server not ready yet...${NC}"
+        sleep 2
+        attempt=$((attempt + 1))
+    done
+
+    if [ $attempt -gt $max_attempts ]; then
+        echo -e "${RED}❌ Server failed to start properly within 60 seconds${NC}"
+        echo -e "${YELLOW}Check logs with: pm2 logs${NC}"
+        exit 1
+    fi
+}
+
+# Main execution
+echo -e "${GREEN}🚀 Starting Nostr IPFS File Store ($ENVIRONMENT)...${NC}"
+
+check_pm2
+check_configuration
+check_env
+check_ipfs
+setup_logs
+start_service
+
+echo -e "${GREEN}✨ Service started successfully!${NC}"
+echo -e "${YELLOW}📊 View process status with: pm2 status${NC}"
+echo -e "${YELLOW}📜 View IPFS logs with: pm2 logs ipfs-daemon${NC}"
+echo -e "${YELLOW}📜 View application logs with: pm2 logs ipfs-file-serve${NC}"
+echo -e "${YELLOW}🔄 Monitor processes with: pm2 monit${NC}"

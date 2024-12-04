@@ -14,6 +14,8 @@ interface IPFSConfig {
 export class IPFSService {
   private baseUrl: string;
   private ipfs;
+  private static instance: IPFSService;
+  private ready: boolean = false;
 
   constructor(config: Partial<IPFSConfig> = {}) {
     const defaultConfig: IPFSConfig = {
@@ -25,7 +27,32 @@ export class IPFSService {
 
     const finalConfig = { ...defaultConfig, ...config };
     this.baseUrl = `${finalConfig.protocol}://${finalConfig.host}:${finalConfig.port}${finalConfig.apiPath}`;
-    this.ipfs = create({ url: process.env.IPFS_API || 'http://localhost:5001' });
+    // Ensure we're using the same port configuration throughout
+    const ipfsUrl = `${finalConfig.protocol}://${finalConfig.host}:${finalConfig.port}`;
+    this.ipfs = create({ url: process.env.IPFS_API || ipfsUrl });
+    this.checkConnection();
+  }
+
+  private async checkConnection() {
+    try {
+      await this.ipfs.id();
+      this.ready = true;
+      logger.info('IPFS connection established');
+    } catch (error) {
+      this.ready = false;
+      logger.error('Failed to connect to IPFS:', error);
+    }
+  }
+
+  isReady(): boolean {
+    return this.ready;
+  }
+
+  static getInstance(): IPFSService {
+    if (!IPFSService.instance) {
+      IPFSService.instance = new IPFSService();
+    }
+    return IPFSService.instance;
   }
 
   async uploadFile(buffer: Buffer): Promise<string> {
@@ -45,123 +72,45 @@ export class IPFSService {
 
       return response.data.Hash;
     } catch (error) {
-      console.error('Error uploading to IPFS:', error);
+      logger.error('Error uploading to IPFS:', error);
       throw error;
     }
   }
 
-  async getFile(cid: string): Promise<Buffer> {
+  async addBuffer(buffer: Buffer): Promise<{ cid: string }> {
     try {
-      const response = await axios.get(`${this.baseUrl}/cat`, {
-        params: { arg: cid },
-        responseType: 'arraybuffer'
-      });
-
-      return Buffer.from(response.data);
+      const result = await this.ipfs.add(buffer);
+      return { cid: result.cid.toString() };
     } catch (error) {
-      console.error('Error getting file from IPFS:', error);
+      logger.error('Error adding buffer to IPFS:', error);
       throw error;
     }
   }
 
-  async isConnected(): Promise<boolean> {
-    try {
-      const response = await axios.get(`${this.baseUrl}/id`);
-      return !!response.data.ID;
-    } catch (error) {
-      return false;
-    }
+  async getPublicGatewayUrl(): Promise<string> {
+    // Use a reliable public gateway
+    return 'https://ipfs.io';
   }
 
-  async pinFile(cid: string): Promise<boolean> {
+  async pinFile(cid: string): Promise<void> {
     try {
-      await axios.post(`${this.baseUrl}/pin/add`, null, {
-        params: { arg: cid }
-      });
-      return true;
+      await this.ipfs.pin.add(cid);
+      logger.info(`File ${cid} pinned successfully`);
     } catch (error) {
-      console.error('Error pinning file:', error);
-      return false;
-    }
-  }
-
-  async unpinFile(cid: string): Promise<boolean> {
-    try {
-      await axios.post(`${this.baseUrl}/pin/rm`, null, {
-        params: { arg: cid }
-      });
-      return true;
-    } catch (error) {
-      console.error('Error unpinning file:', error);
-      return false;
-    }
-  }
-
-  async addToIPFS(data: Buffer): Promise<string> {
-    try {
-      const result = await this.ipfs.add(data);
-      return result.cid.toString();
-    } catch (error) {
-      logger.error('Error adding to IPFS:', error);
+      logger.error(`Error pinning file ${cid}:`, error);
       throw error;
     }
   }
 
-  private getGatewayUrl(cid: string): string {
-    return `https://cloudflare-ipfs.com/ipfs/${cid}`;
-  }
-
-  async fetchAndStoreImage(url: string): Promise<string | null> {
+  async isFileAvailable(cid: string): Promise<boolean> {
     try {
-      // Fetch the image
-      const response = await fetch(url);
-      if (!response.ok) {
-        throw new Error(`Failed to fetch image: ${response.statusText}`);
-      }
-
-      // Get the image data as a buffer
-      const imageBuffer = await response.buffer();
-
-      // Store in IPFS
-      const cid = await this.addToIPFS(imageBuffer);
-      logger.info(`Stored image in IPFS with CID: ${cid}`);
-
-      // Return the HTTP gateway URL instead of ipfs:// protocol
-      return this.getGatewayUrl(cid);
+      const response = await fetch(`${await this.getPublicGatewayUrl()}/ipfs/${cid}`, {
+        method: 'HEAD'
+      });
+      return response.ok;
     } catch (error) {
-      logger.error('Error fetching and storing image:', error);
-      return null;
-    }
-  }
-
-  async storeProfileImages(profile: any): Promise<any> {
-    const updatedProfile = { ...profile };
-
-    try {
-      // Store profile picture if it exists
-      if (profile.picture) {
-        const pictureUrl = await this.fetchAndStoreImage(profile.picture);
-        if (pictureUrl) {
-          updatedProfile.picture_ipfs = pictureUrl;
-          // Keep the original URL as a backup
-          updatedProfile.picture_original = profile.picture;
-        }
-      }
-
-      // Store banner if it exists
-      if (profile.banner) {
-        const bannerUrl = await this.fetchAndStoreImage(profile.banner);
-        if (bannerUrl) {
-          updatedProfile.banner_ipfs = bannerUrl;
-          // Keep the original URL as a backup
-          updatedProfile.banner_original = profile.banner;
-        }
-      }
-
-      return updatedProfile;
-    } catch (error) {
-      logger.error('Error storing profile images:', error);
-      return profile;
+      logger.error(`Error checking file availability for ${cid}:`, error);
+      return false;
     }
   }
 }

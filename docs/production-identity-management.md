@@ -1,0 +1,276 @@
+# Production Identity and Credential Management
+
+This document outlines how server identities, API keys, and credentials are managed in production environments.
+
+## Overview
+
+In production, server identities and credentials are managed through two primary mechanisms:
+1. Supabase Database (primary source)
+2. Local `.keys` directory (fallback/backup)
+
+## Supabase Configuration
+
+### Server Identity Table Structure
+
+```sql
+CREATE TABLE server_identities (
+    id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+    server_id VARCHAR NOT NULL UNIQUE,
+    nostr_public_key VARCHAR NOT NULL,
+    nostr_private_key VARCHAR NOT NULL,
+    ipfs_identity JSON,
+    default_avatar_cid VARCHAR,
+    api_keys JSON,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+-- Trigger for updating updated_at
+CREATE TRIGGER set_timestamp
+    BEFORE UPDATE ON server_identities
+    FOR EACH ROW
+    EXECUTE FUNCTION trigger_set_timestamp();
+```
+
+### Accessing Server Identity
+
+```typescript
+interface ServerIdentity {
+  server_id: string;
+  nostr_public_key: string;
+  nostr_private_key: string;
+  ipfs_identity: {
+    peer_id: string;
+    private_key: string;
+  };
+  default_avatar_cid: string;
+  api_keys: {
+    ipfs_cluster?: string;
+    pinning_service?: string;
+    metrics_service?: string;
+  };
+}
+
+// Fetch server identity from Supabase
+async function getServerIdentity(): Promise<ServerIdentity> {
+  const { data, error } = await supabase
+    .from('server_identities')
+    .select()
+    .eq('server_id', process.env.SERVER_ID)
+    .single();
+
+  if (error) throw error;
+  return data;
+}
+```
+
+## Local Keys Directory
+
+The `.keys` directory serves as a fallback and initialization mechanism:
+
+```
+.keys/
+  ├── nostr_profile.json    # Nostr identity and profile
+  ├── ipfs_identity.json    # IPFS node identity
+  └── api_keys.json         # External service API keys
+```
+
+### File Formats
+
+#### nostr_profile.json
+```json
+{
+  "public_key": "npub...",
+  "private_key": "nsec...",
+  "profile": {
+    "name": "MAIQR File Store",
+    "about": "IPFS-based file storage for Nostr",
+    "picture": "ipfs://..."
+  }
+}
+```
+
+#### ipfs_identity.json
+```json
+{
+  "peer_id": "12D3KooW...",
+  "private_key": "CAESQG...",
+  "addresses": [
+    "/ip4/127.0.0.1/tcp/4001",
+    "/ip4/127.0.0.1/tcp/4002/ws"
+  ]
+}
+```
+
+## Initialization Process
+
+1. **Server Startup**
+   ```typescript
+   async function initializeServerIdentity() {
+     try {
+       // Try Supabase first
+       const identity = await getServerIdentity();
+       return identity;
+     } catch (error) {
+       // Fall back to local keys
+       return loadLocalIdentity();
+     }
+   }
+   ```
+
+2. **Environment Variables**
+   ```env
+   # Server Identity
+   SERVER_ID=maiqr-store-1
+   NODE_ENV=production
+   
+   # Supabase Configuration
+   SUPABASE_URL=https://your-project.supabase.co
+   SUPABASE_KEY=your-service-role-key
+   
+   # Fallback Configuration
+   USE_LOCAL_KEYS=false  # Set to true to force local key usage
+   ```
+
+## Security Considerations
+
+### Key Storage
+- Private keys are encrypted at rest in Supabase
+- Local keys are stored with restricted permissions (600)
+- Keys are never logged or exposed in error messages
+
+### Access Control
+```typescript
+// Example of secure key access
+class CredentialManager {
+  private static instance: CredentialManager;
+  private credentials: Map<string, string> = new Map();
+
+  private constructor() {
+    // Initialize with restricted permissions
+    process.umask(0o077);
+  }
+
+  public async getCredential(key: string): Promise<string> {
+    if (this.credentials.has(key)) {
+      return this.credentials.get(key)!;
+    }
+    
+    // Fetch from Supabase with encryption
+    const credential = await this.fetchSecureCredential(key);
+    this.credentials.set(key, credential);
+    return credential;
+  }
+}
+```
+
+## Deployment Process
+
+### Initial Setup
+1. Generate new server identity:
+   ```bash
+   ./scripts/generate-server-identity.sh --env production
+   ```
+
+2. Upload to Supabase:
+   ```bash
+   ./scripts/upload-identity.sh --server-id maiqr-store-1
+   ```
+
+### Key Rotation
+```bash
+# Rotate Nostr keys
+./scripts/rotate-keys.sh --type nostr
+
+# Rotate IPFS identity
+./scripts/rotate-keys.sh --type ipfs
+
+# Rotate API keys
+./scripts/rotate-keys.sh --type api
+```
+
+## Monitoring and Maintenance
+
+### Health Checks
+```typescript
+async function checkIdentityHealth() {
+  // Check Supabase connection
+  const supabaseHealth = await checkSupabaseConnection();
+  
+  // Verify key integrity
+  const keyIntegrity = await verifyKeyIntegrity();
+  
+  // Check IPFS identity
+  const ipfsHealth = await verifyIpfsIdentity();
+  
+  return {
+    supabase: supabaseHealth,
+    keys: keyIntegrity,
+    ipfs: ipfsHealth
+  };
+}
+```
+
+### Backup Procedures
+1. Automated daily backups to secure storage
+2. Encrypted backup of all credentials
+3. Regular validation of backup integrity
+
+## Emergency Procedures
+
+### Key Compromise Response
+1. Immediate key rotation
+2. Revocation of compromised credentials
+3. Audit of affected systems
+4. Notification to connected services
+
+### Fallback Procedure
+```typescript
+async function emergencyFallback() {
+  // Disable Supabase connection
+  await disableSupabaseConnection();
+  
+  // Switch to local keys
+  process.env.USE_LOCAL_KEYS = 'true';
+  
+  // Notify administrators
+  await notifyAdministrators('EMERGENCY_FALLBACK_ACTIVATED');
+  
+  // Initialize with local keys
+  return loadLocalIdentity();
+}
+```
+
+## Best Practices
+
+1. **Regular Audits**
+   - Weekly key usage review
+   - Monthly permission audit
+   - Quarterly rotation of non-identity keys
+
+2. **Access Control**
+   - Principle of least privilege
+   - Regular permission review
+   - Audit logging of all key access
+
+3. **Monitoring**
+   - Real-time key usage monitoring
+   - Anomaly detection
+   - Automated health checks
+
+## Future Improvements
+
+1. **Enhanced Security**
+   - Hardware Security Module (HSM) integration
+   - Multi-region key replication
+   - Advanced threat detection
+
+2. **Automation**
+   - Automated key rotation
+   - Self-healing capabilities
+   - Improved backup procedures
+
+3. **Monitoring**
+   - Advanced metrics collection
+   - Predictive failure detection
+   - Enhanced audit logging

@@ -24,6 +24,8 @@ An open-source, decentralized profile storage solution that integrates IPFS with
 - 🌐 Standard IPFS ports and gateway
 - 📝 Profile metadata management
 - 🔄 Automatic pinning of uploaded content
+- 💾 Persistent IPFS storage across restarts
+- 🔍 Health monitoring endpoints
 
 ## 🌟 Why Open Source?
 
@@ -214,6 +216,7 @@ We welcome contributions from the community! See our [Contributing Guidelines](C
   - Content preprocessing
   - Monitoring setup
   - Backup strategies
+- [IPFS Data Persistence](docs/ipfs-persistence.md) - Details about IPFS data storage and server restart handling
 
 ### Performance Optimization
 

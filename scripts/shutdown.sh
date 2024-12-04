@@ -1,30 +1,107 @@
 #!/bin/bash
 
-echo "🛑 Shutting down IPFS Profile Store..."
+# Colors for output
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+NC='\033[0m' # No Color
 
-# Stop PM2 process
-echo "Stopping PM2 process..."
-pm2 stop ipfs.noster-file-store
+# Script directory
+SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
+PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 
-# Kill any running IPFS daemon
-echo "Stopping IPFS daemon..."
-pkill -f ipfs
+# Function to stop PM2 processes
+stop_pm2() {
+    echo -e "${GREEN}Stopping PM2 processes...${NC}"
+    
+    # First stop the file server to prevent new uploads
+    if pm2 list | grep -q "ipfs-file-serve"; then
+        echo -e "${YELLOW}Stopping file server...${NC}"
+        pm2 stop ipfs-file-serve
+        sleep 2
+        pm2 delete ipfs-file-serve
+    fi
+    
+    # Then stop the IPFS daemon
+    if pm2 list | grep -q "ipfs-daemon"; then
+        echo -e "${YELLOW}Stopping IPFS daemon...${NC}"
+        pm2 stop ipfs-daemon
+        sleep 2
+        pm2 delete ipfs-daemon
+    fi
+    
+    echo -e "${GREEN}All PM2 processes stopped${NC}"
+}
 
-# Remove PM2 process from list
-echo "Cleaning up PM2..."
-pm2 delete ipfs.noster-file-store
+# Function to stop IPFS daemon gracefully
+stop_ipfs() {
+    echo -e "${GREEN}Ensuring IPFS shutdown is clean...${NC}"
+    
+    # Check if IPFS is running
+    if pgrep -x "ipfs" > /dev/null; then
+        echo -e "${YELLOW}IPFS daemon is running, shutting down gracefully...${NC}"
+        
+        # Try graceful shutdown first
+        if ! ipfs shutdown; then
+            echo -e "${YELLOW}Graceful shutdown failed, forcing IPFS to stop...${NC}"
+            pkill -x ipfs
+        fi
+        
+        # Wait for IPFS to fully stop
+        while pgrep -x "ipfs" > /dev/null; do
+            echo -e "${YELLOW}Waiting for IPFS to stop...${NC}"
+            sleep 1
+        done
+    else
+        echo -e "${YELLOW}IPFS daemon is not running${NC}"
+    fi
+}
 
-# Save PM2 process list
-echo "Saving PM2 process list..."
-pm2 save
+# Function to cleanup logs
+cleanup_logs() {
+    echo -e "${GREEN}Cleaning up logs...${NC}"
+    LOG_DIR="$PROJECT_ROOT/logs"
+    
+    if [ -d "$LOG_DIR" ]; then
+        # Archive old logs instead of deleting them
+        ARCHIVE_DIR="$LOG_DIR/archive"
+        mkdir -p "$ARCHIVE_DIR"
+        
+        # Move logs to archive with timestamp
+        TIMESTAMP=$(date +%Y%m%d_%H%M%S)
+        for log in "$LOG_DIR"/*.log; do
+            if [ -f "$log" ]; then
+                mv "$log" "$ARCHIVE_DIR/$(basename "$log").$TIMESTAMP"
+            fi
+        done
+        
+        echo -e "${GREEN}Logs archived to $ARCHIVE_DIR${NC}"
+    else
+        echo -e "${YELLOW}No logs directory found${NC}"
+    fi
+}
 
-# Compress any uncompressed rotated logs
-echo "Compressing any uncompressed rotated logs..."
-find logs -name "*.log.*" ! -name "*.gz" -exec gzip {} \;
+# Function to verify IPFS data persistence
+verify_ipfs_data() {
+    echo -e "${GREEN}Verifying IPFS data persistence...${NC}"
+    IPFS_PATH="$PROJECT_ROOT/deploy/.ipfs"
+    
+    if [ -d "$IPFS_PATH" ]; then
+        echo -e "${GREEN}IPFS data directory exists at: $IPFS_PATH${NC}"
+        echo -e "${GREEN}Size of IPFS data:${NC}"
+        du -sh "$IPFS_PATH"
+    else
+        echo -e "${RED}Warning: IPFS data directory not found at: $IPFS_PATH${NC}"
+    fi
+}
 
-# Clean up old logs (older than 15 days)
-echo "Cleaning up old logs..."
-find logs -name "*.gz" -mtime +15 -exec rm {} \;
+# Main execution
+echo -e "${GREEN}🛑 Shutting down Nostr IPFS File Store...${NC}"
 
-echo "✅ Shutdown complete!"
-echo "To start the service again, run: ./scripts/startup.sh"
+# Execute shutdown sequence
+stop_pm2
+stop_ipfs
+cleanup_logs
+verify_ipfs_data
+
+echo -e "${GREEN}✅ Shutdown complete${NC}"
