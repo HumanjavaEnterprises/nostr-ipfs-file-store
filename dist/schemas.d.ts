@@ -41,7 +41,7 @@ export declare const metadataSchema: z.ZodEffects<z.ZodObject<{
     lud16?: string | undefined;
 }>;
 export declare const updateRequestSchema: z.ZodObject<{
-    nsec: z.ZodEffects<z.ZodString, string, string>;
+    pubkey: z.ZodString;
     metadata: z.ZodEffects<z.ZodObject<{
         name: z.ZodOptional<z.ZodString>;
         about: z.ZodOptional<z.ZodString>;
@@ -84,7 +84,7 @@ export declare const updateRequestSchema: z.ZodObject<{
         lud16?: string | undefined;
     }>;
 }, "strip", z.ZodTypeAny, {
-    nsec: string;
+    pubkey: string;
     metadata: {
         name?: string | undefined;
         about?: string | undefined;
@@ -95,7 +95,7 @@ export declare const updateRequestSchema: z.ZodObject<{
         lud16?: string | undefined;
     };
 }, {
-    nsec: string;
+    pubkey: string;
     metadata: {
         name?: string | undefined;
         about?: string | undefined;

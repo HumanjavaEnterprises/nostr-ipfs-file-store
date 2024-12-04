@@ -1,0 +1,24 @@
+[Unit]
+Description=IPFS File Store Service
+After=network.target
+
+[Service]
+Type=simple
+User=ipfs
+WorkingDirectory=/opt/nostr-ipfs-file-store
+ExecStart=/usr/bin/npm start
+Restart=always
+Environment=NODE_ENV=production
+Environment=PORT=3000
+
+# Security measures
+NoNewPrivileges=true
+ProtectSystem=full
+PrivateTmp=true
+ProtectHome=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+
+[Install]
+WantedBy=multi-user.target

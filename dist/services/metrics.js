@@ -1,25 +1,26 @@
 import { EventEmitter } from 'events';
 class MetricsService extends EventEmitter {
+    static instance;
+    metricsHistory = [];
+    maxHistoryLength = 1440; // Store 24 hours of minute-by-minute data
+    // Counters for current period
+    currentMetrics = {
+        uploads: {
+            total: 0,
+            successful: 0,
+            failed: 0
+        },
+        rateLimits: {
+            upload: 0,
+            download: 0,
+            api: 0
+        },
+        activeProfiles: new Set(),
+        latencyMeasurements: [],
+        bannedIPs: new Set()
+    };
     constructor() {
         super();
-        this.metricsHistory = [];
-        this.maxHistoryLength = 1440; // Store 24 hours of minute-by-minute data
-        // Counters for current period
-        this.currentMetrics = {
-            uploads: {
-                total: 0,
-                successful: 0,
-                failed: 0
-            },
-            rateLimits: {
-                upload: 0,
-                download: 0,
-                api: 0
-            },
-            activeProfiles: new Set(),
-            latencyMeasurements: [],
-            bannedIPs: new Set()
-        };
         this.startPeriodicCollection();
     }
     static getInstance() {
@@ -138,3 +139,4 @@ class MetricsService extends EventEmitter {
     }
 }
 export const metricsService = MetricsService.getInstance();
+//# sourceMappingURL=metrics.js.map

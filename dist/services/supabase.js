@@ -7,9 +7,9 @@ const supabase = createClient(config.supabase.url, config.supabase.key, {
     }
 });
 export class SupabaseService {
-    constructor() {
-        this.client = supabase;
-    }
+    static instance;
+    client = supabase;
+    constructor() { }
     static getInstance() {
         if (!SupabaseService.instance) {
             SupabaseService.instance = new SupabaseService();
@@ -69,3 +69,4 @@ export class SupabaseService {
         };
     }
 }
+//# sourceMappingURL=supabase.js.map

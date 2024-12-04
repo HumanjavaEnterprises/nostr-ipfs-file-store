@@ -1,10 +1,16 @@
 import { SimplePool } from 'nostr-tools';
 import { EventEmitter } from 'events';
 export class ProfileWatcher extends EventEmitter {
+    pool;
+    profiles;
+    primaryRelay;
+    fallbackRelays;
+    relayStatuses;
+    subscriptions;
+    reconnectTimeout = 5000; // 5 seconds
+    healthCheckInterval = null;
     constructor() {
         super();
-        this.reconnectTimeout = 5000; // 5 seconds
-        this.healthCheckInterval = null;
         this.pool = new SimplePool();
         this.profiles = new Map();
         this.relayStatuses = new Map();
@@ -171,3 +177,4 @@ export class ProfileWatcher extends EventEmitter {
         this.removeAllListeners();
     }
 }
+//# sourceMappingURL=profile-watcher.js.map

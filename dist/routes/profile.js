@@ -22,7 +22,7 @@ export const profileRoutes = (ipfsService, nostrService) => {
                 return res.status(400).json({ error: 'No image file provided' });
             }
             // Upload to IPFS
-            const cid = await ipfsService.uploadFile(req.file.buffer);
+            const { cid } = await ipfsService.addFile(req.file.buffer);
             // Verify the signature
             const isValid = await nostrService.verifySignature(pubkey, signature, {
                 action: 'upload',
@@ -67,3 +67,4 @@ export const profileRoutes = (ipfsService, nostrService) => {
     });
     return router;
 };
+//# sourceMappingURL=profile.js.map

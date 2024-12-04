@@ -20,3 +20,4 @@ metricsRoutes.get('/api', async (req, res) => {
         res.status(500).json({ error: 'Failed to fetch metrics' });
     }
 });
+//# sourceMappingURL=metrics.js.map

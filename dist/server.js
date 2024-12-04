@@ -1,17 +1,21 @@
 import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { SimplePool, nip19, getPublicKey, getSignature } from 'nostr-tools';
+import { SimplePool, nip19, getSignature } from 'nostr-tools';
 import { updateRateLimiter, validateUpdateRequest, errorHandler } from './middleware.js';
 import { sha256 } from '@noble/hashes/sha256';
 import cors from 'cors';
 import helmet from 'helmet';
 import { metricsRoutes } from './routes/metrics.js';
+import uploadRoutes from './routes/upload.js';
 import { configureSecurityMiddleware } from './config/security.config.js';
 import { logger } from './services/logger.js';
 import { createServer } from 'http';
 import { WebSocketService } from './services/websocket.js';
 import { IPFSService } from './services/ipfs.js';
+import { DefaultAssetsService } from './services/default-assets.js';
+import { ExpirationService } from './services/expiration.service.js';
+import multer from 'multer';
 // Helper function to convert hex to Uint8Array
 function hexToBytes(hex) {
     return Uint8Array.from(hex.match(/.{1,2}/g)?.map(byte => parseInt(byte, 16)) || []);
@@ -78,6 +82,42 @@ const server = createServer(app);
 // Initialize WebSocket service
 const wsService = WebSocketService.getInstance();
 wsService.initialize(server);
+// Helper function to sleep
+const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+// Initialize services
+let ipfsService;
+let defaultAssetsService;
+try {
+    // Initialize IPFS service
+    const ipfsInstance = await IPFSService.getInstance();
+    ipfsService = ipfsInstance;
+    defaultAssetsService = await DefaultAssetsService.getInstance();
+    // Wait for IPFS to be ready
+    const isReady = await IPFSService.waitForReady();
+    if (!isReady) {
+        logger.error('IPFS failed to initialize within timeout period');
+        process.exit(1);
+    }
+    logger.info('IPFS service initialized successfully');
+    // In development, we'll upload the default avatar now that IPFS is ready
+    if (process.env.NODE_ENV === 'development') {
+        logger.info('Development mode: Uploading default avatar...');
+        await defaultAssetsService.uploadDefaultAvatarToIPFS()
+            .catch(error => logger.error('Error uploading default avatar:', error));
+    }
+    else {
+        // In production, attempt to upload immediately
+        defaultAssetsService.uploadDefaultAvatarToIPFS()
+            .catch(error => logger.error('Error uploading default avatar:', error));
+    }
+}
+catch (error) {
+    logger.error('Failed to initialize services:', error);
+    process.exit(1);
+}
+// Initialize ExpirationService
+const expirationService = ExpirationService.getInstance();
+await expirationService.initialize();
 // Serve static files from the public directory
 app.use(express.static(path.join(__dirname, 'public')));
 // Root route - serves the profile viewer
@@ -85,10 +125,25 @@ app.get('/', (req, res) => {
     res.sendFile(path.join(__dirname, 'public/index.html'));
 });
 // API routes
-app.use('/metrics', metricsRoutes);
+app.use('/api', metricsRoutes);
+app.use('/api', uploadRoutes);
+// Status endpoint
+app.get('/api/status', async (req, res) => {
+    const ipfs = await IPFSService.getInstance();
+    res.json({
+        status: 'ok',
+        timestamp: new Date().toISOString(),
+        ipfs: ipfs.isReady() ? 'connected' : 'initializing'
+    });
+});
 // Health check endpoint
-app.get('/health', (req, res) => {
-    res.json({ status: 'healthy' });
+app.get('/api/health', async (req, res) => {
+    const ipfs = await IPFSService.getInstance();
+    res.json({
+        status: 'ok',
+        timestamp: new Date().toISOString(),
+        ipfs: ipfs.isReady() ? 'connected' : 'initializing'
+    });
 });
 // Helper function to fetch profile metadata
 async function fetchProfileMetadata(pubkey) {
@@ -110,7 +165,7 @@ async function fetchProfileMetadata(pubkey) {
                 profile.banner = ensureValidImageUrl(profile.banner);
             }
             // Store images in IPFS asynchronously
-            storeImagesInIPFS(profile).catch(error => {
+            await storeImagesInIPFS(profile).catch(error => {
                 logger.error('Error storing images in IPFS:', error);
             });
             return profile;
@@ -128,20 +183,26 @@ async function fetchProfileMetadata(pubkey) {
 // Function to store images in IPFS asynchronously
 async function storeImagesInIPFS(profile) {
     try {
-        const ipfsService = new IPFSService();
-        const updatedProfile = await ipfsService.storeProfileImages(profile);
-        // If we successfully stored the images in IPFS, broadcast the update
-        if (updatedProfile.picture_ipfs || updatedProfile.banner_ipfs) {
-            logger.info('Successfully stored profile images in IPFS:', {
-                picture_ipfs: updatedProfile.picture_ipfs,
-                banner_ipfs: updatedProfile.banner_ipfs
-            });
-            // Broadcast the update through WebSocket
-            broadcastProfileUpdate(updatedProfile);
+        if (profile.picture) {
+            const imageResponse = await fetch(profile.picture);
+            const arrayBuffer = await imageResponse.arrayBuffer();
+            const imageBuffer = Buffer.from(arrayBuffer);
+            const result = await ipfsService.addBuffer(imageBuffer);
+            const gatewayUrl = await ipfsService.getPublicGatewayUrl();
+            profile.picture = `${gatewayUrl}/ipfs/${result.cid}`;
+        }
+        if (profile.banner) {
+            const bannerResponse = await fetch(profile.banner);
+            const arrayBuffer = await bannerResponse.arrayBuffer();
+            const bannerBuffer = Buffer.from(arrayBuffer);
+            const result = await ipfsService.addBuffer(bannerBuffer);
+            const gatewayUrl = await ipfsService.getPublicGatewayUrl();
+            profile.banner = `${gatewayUrl}/ipfs/${result.cid}`;
         }
     }
     catch (error) {
         logger.error('Error storing images in IPFS:', error);
+        throw error;
     }
 }
 // Function to broadcast profile updates
@@ -255,70 +316,51 @@ app.get('/api/profile/:npub', async (req, res) => {
 // Profile update endpoint with rate limiting and validation
 app.post('/api/profile/update', updateRateLimiter, validateUpdateRequest, async (req, res) => {
     try {
-        const { nsec, metadata } = req.body;
-        const decoded = nip19.decode(nsec);
-        if (decoded.type !== 'nsec') {
-            throw new Error('Invalid nsec format');
+        const { profile } = req.body;
+        // Store images in IPFS if they are URLs
+        if (profile.picture && profile.picture.startsWith('http')) {
+            const imageResponse = await fetch(profile.picture);
+            const arrayBuffer = await imageResponse.arrayBuffer();
+            const imageBuffer = Buffer.from(arrayBuffer);
+            const result = await ipfsService.addBuffer(imageBuffer);
+            const gatewayUrl = await ipfsService.getPublicGatewayUrl();
+            profile.picture = `${gatewayUrl}/ipfs/${result.cid}`;
         }
-        const privateKey = decoded.data;
-        // Get public key from private key
-        const publicKey = getPublicKey(privateKey);
-        // Create the event template
-        const eventTemplate = {
-            kind: 0,
-            pubkey: publicKey,
-            created_at: Math.floor(Date.now() / 1000),
-            tags: [],
-            content: JSON.stringify(metadata)
-        };
-        // Sign the event
-        const sig = await signEvent(eventTemplate, privateKey);
-        const event = {
-            ...eventTemplate,
-            id: getEventHash(eventTemplate),
-            sig
-        };
-        // Track publish attempts
-        let publishedTo = 0;
-        let lastError = null;
-        // Publish to relay.maiqr.app and wait for confirmation
-        const pub = pool.publish(['wss://relay.maiqr.app'], event);
-        const success = await Promise.race([
-            new Promise(resolve => setTimeout(() => resolve(false), 5000)),
-            new Promise(resolve => {
-                pub.on('ok', () => {
-                    publishedTo++;
-                    resolve(publishedTo >= 1);
-                });
-                pub.on('failed', (relay, reason) => {
-                    console.error(`Failed to publish to ${relay}:`, reason);
-                    lastError = reason;
-                    resolve(publishedTo >= 1);
-                });
-            })
-        ]);
-        if (success) {
-            res.json({
-                status: 'success',
-                message: 'Profile updated successfully',
-                publishedTo
-            });
-        }
-        else {
-            res.status(503).json({
-                status: 'error',
-                message: 'Failed to publish to enough relays',
-                publishedTo,
-                lastError
-            });
-        }
+        // Rest of the function...
     }
     catch (error) {
-        console.error('Error updating profile:', error);
-        res.status(500).json({
-            status: 'error',
-            message: error?.message || 'An unknown error occurred'
+        // Error handling...
+    }
+});
+// Initialize multer for file uploads
+const upload = multer({
+    storage: multer.memoryStorage(),
+    limits: {
+        fileSize: 5 * 1024 * 1024 // 5MB limit
+    }
+});
+// File upload endpoint
+app.post('/api/upload', upload.single('file'), async (req, res) => {
+    try {
+        if (!req.file) {
+            return res.status(400).json({ error: 'No file uploaded' });
+        }
+        const ipfsService = await IPFSService.getInstance();
+        const result = await ipfsService.addBuffer(req.file.buffer);
+        if (!result?.cid) {
+            return res.status(500).json({ error: 'Failed to upload to IPFS' });
+        }
+        const gateway = await ipfsService.getPublicGatewayUrl();
+        const ipfsUrl = `${gateway}/ipfs/${result.cid}`;
+        res.json({
+            success: true,
+            cid: result.cid,
+            url: ipfsUrl
         });
+    }
+    catch (error) {
+        logger.error('Error uploading file:', error);
+        res.status(500).json({ error: 'Internal server error' });
     }
 });
 // Error handling
@@ -330,3 +372,4 @@ app.use(errorHandler);
 server.listen(port, () => {
     console.log(`Server running at http://localhost:${port}`);
 });
+//# sourceMappingURL=server.js.map

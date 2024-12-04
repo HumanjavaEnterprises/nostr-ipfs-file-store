@@ -1,5 +1,6 @@
 import { getEventHash } from 'nostr-tools';
 export class NostrService {
+    relays;
     constructor() {
         this.relays = process.env.NOSTR_RELAYS ?
             process.env.NOSTR_RELAYS.split(',') :
@@ -37,3 +38,4 @@ export class NostrService {
         }
     }
 }
+//# sourceMappingURL=nostr.js.map

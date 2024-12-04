@@ -40,7 +40,7 @@ export const profileRoutes = (ipfsService: IPFSService, nostrService: NostrServi
       }
 
       // Upload to IPFS
-      const cid = await ipfsService.uploadFile(req.file.buffer);
+      const { cid } = await ipfsService.addFile(req.file.buffer);
 
       // Verify the signature
       const isValid = await nostrService.verifySignature(pubkey, signature, {

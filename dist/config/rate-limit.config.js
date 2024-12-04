@@ -22,3 +22,4 @@ export const isDownloadRequest = (req) => {
     return req.method === 'GET' && (req.path.includes('/ipfs/') ||
         req.path.includes('/api/profile/image/'));
 };
+//# sourceMappingURL=rate-limit.config.js.map

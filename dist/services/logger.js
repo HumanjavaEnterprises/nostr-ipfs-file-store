@@ -55,6 +55,8 @@ export var SecurityEventType;
     SecurityEventType["IPFS_ERROR"] = "IPFS_ERROR";
 })(SecurityEventType || (SecurityEventType = {}));
 class LoggerService {
+    static instance;
+    logger;
     constructor() {
         this.logger = winstonLogger;
     }
@@ -123,3 +125,4 @@ class LoggerService {
     }
 }
 export const logger = LoggerService.getInstance();
+//# sourceMappingURL=logger.js.map

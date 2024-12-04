@@ -1,31 +1,23 @@
-import rateLimit from 'express-rate-limit';
-import { ZodError } from 'zod';
+import { rateLimit } from 'express-rate-limit';
+import * as z from 'zod';
 import { updateRequestSchema } from './schemas.js';
-// Rate limiting middleware
+import { logger } from './services/logger.js';
+// Rate limiter for profile updates
 export const updateRateLimiter = rateLimit({
     windowMs: 15 * 60 * 1000, // 15 minutes
-    max: 5, // Limit each IP to 5 requests per windowMs
-    message: 'Too many profile updates, please try again later',
-    standardHeaders: true,
-    legacyHeaders: false,
+    max: 100, // Limit each IP to 100 requests per windowMs
+    message: 'Too many update requests from this IP, please try again after 15 minutes'
 });
-// Validation middleware
+// Validate update request middleware
 export const validateUpdateRequest = async (req, res, next) => {
     try {
-        const validatedData = await updateRequestSchema.parseAsync(req.body);
+        const validatedData = updateRequestSchema.parse(req.body);
         req.body = validatedData;
         next();
     }
     catch (error) {
-        if (error instanceof ZodError) {
-            res.status(400).json({
-                status: 'error',
-                message: 'Validation failed',
-                errors: error.errors.map(err => ({
-                    field: err.path.join('.'),
-                    message: err.message
-                }))
-            });
+        if (error instanceof z.ZodError) {
+            res.status(400).json({ error: error.errors });
         }
         else {
             next(error);
@@ -34,11 +26,7 @@ export const validateUpdateRequest = async (req, res, next) => {
 };
 // Error handling middleware
 export const errorHandler = (err, req, res, next) => {
-    console.error('Error:', err);
-    res.status(500).json({
-        status: 'error',
-        message: process.env.NODE_ENV === 'production'
-            ? 'An unexpected error occurred'
-            : err.message
-    });
+    logger.error('Error:', err);
+    res.status(500).json({ error: 'Internal server error' });
 };
+//# sourceMappingURL=middleware.js.map

@@ -150,3 +150,4 @@ export const configureSecurityMiddleware = (app) => {
     });
 };
 export default configureSecurityMiddleware;
+//# sourceMappingURL=security.config.js.map

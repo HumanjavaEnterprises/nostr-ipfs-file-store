@@ -51,8 +51,68 @@ cp .env.example .env
 # Edit .env with your settings
 
 # Start the service
-npm run pm2:start
+npm start
 ```
+
+## 🔧 Development vs Production
+
+### Local Development
+For local development, run the service directly from your workspace:
+```bash
+# Start in development mode
+npm run dev
+
+# Or use PM2 for development
+pm2 start ecosystem.config.cjs
+```
+
+### Production Deployment
+For production, follow the standardized deployment process:
+```bash
+# On production server
+git clone https://github.com/HumanjavaEnterprises/nostr-ipfs-file-store.git
+cp nostr-ipfs-file-store/deploy.sh ~/deploy-ipfs.sh
+chmod +x ~/deploy-ipfs.sh
+./deploy-ipfs.sh
+```
+
+See [Deployment Guide](docs/deployment-guide.md) for detailed instructions.
+
+## Project Structure
+
+```
+.
+├── deploy/                 # Deployment configurations
+│   ├── nginx/             # Nginx configuration files
+│   └── scripts/           # Deployment scripts
+├── scripts/               # Utility scripts
+│   ├── check-ipfs.js      # IPFS connection checker
+│   ├── dev-startup.sh     # Development startup script
+│   ├── generate-keys.sh   # Key generation script
+│   ├── setup-profile.js   # Profile setup utility
+│   ├── shutdown.sh        # Shutdown script
+│   └── startup.sh         # Production startup script
+├── src/                   # Source code
+├── dist/                  # Compiled code
+├── docs/                  # Documentation
+└── test/                  # Test files
+```
+
+## Deployment
+
+The deployment process has been standardized with the following structure:
+
+1. **Configuration Files**
+   - `deploy/nginx/ipfs-store.conf`: Nginx configuration for reverse proxy
+   - `deploy/scripts/ipfs-store.service`: Systemd service configuration
+   - `deploy/scripts/config.sh`: Environment configuration script
+   - `deploy/scripts/deploy.sh`: Main deployment script
+
+2. **Utility Scripts**
+   - `scripts/check-ipfs.js`: Verify IPFS node and service health
+   - `scripts/startup.sh`: Start the service in production
+   - `scripts/shutdown.sh`: Gracefully stop the service
+   - `scripts/dev-startup.sh`: Start the service in development mode
 
 ## Architecture
 

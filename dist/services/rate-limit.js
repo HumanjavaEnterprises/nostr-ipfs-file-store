@@ -1,4 +1,6 @@
 export class RateLimitService {
+    store;
+    config;
     constructor(config) {
         this.store = new Map();
         this.config = {
@@ -93,3 +95,4 @@ export class RateLimitService {
         };
     }
 }
+//# sourceMappingURL=rate-limit.js.map

@@ -1,10 +1,10 @@
 import { WebSocket, WebSocketServer } from 'ws';
 import { logger } from './logger.js';
 export class WebSocketService {
-    constructor() {
-        this.wss = null;
-        this.clients = new Set();
-    }
+    static instance = null;
+    wss = null;
+    clients = new Set();
+    constructor() { }
     static getInstance() {
         if (!WebSocketService.instance) {
             WebSocketService.instance = new WebSocketService();
@@ -96,4 +96,4 @@ export class WebSocketService {
         });
     }
 }
-WebSocketService.instance = null;
+//# sourceMappingURL=websocket.js.map

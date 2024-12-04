@@ -44,3 +44,4 @@ export const config = configSchema.parse({
             ['wss://relay.damus.io', 'wss://nos.lol', 'wss://relay.nostr.band']
     }
 });
+//# sourceMappingURL=config.js.map
