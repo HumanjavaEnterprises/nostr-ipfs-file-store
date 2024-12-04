@@ -9,18 +9,24 @@ const __dirname = path.dirname(__filename);
 
 export class DefaultAssetsService {
   private static instance: DefaultAssetsService;
-  private ipfsService: IPFSService;
+  private ipfsService!: IPFSService;
   private defaultAvatarPath: string;
   private defaultAvatarCID: string | null = null;
 
   private constructor() {
-    this.ipfsService = IPFSService.getInstance();
     this.defaultAvatarPath = path.join(__dirname, '../../config/assets/default-avatar.png');
   }
 
-  public static getInstance(): DefaultAssetsService {
+  private async initialize() {
+    if (!this.ipfsService) {
+      this.ipfsService = await IPFSService.getInstance();
+    }
+  }
+
+  public static async getInstance(): Promise<DefaultAssetsService> {
     if (!DefaultAssetsService.instance) {
       DefaultAssetsService.instance = new DefaultAssetsService();
+      await DefaultAssetsService.instance.initialize();
     }
     return DefaultAssetsService.instance;
   }

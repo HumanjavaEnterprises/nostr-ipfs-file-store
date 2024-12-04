@@ -1,78 +1,119 @@
 import axios from 'axios';
 import FormData from 'form-data';
-import { create } from 'ipfs-http-client';
+import { create, IPFSHTTPClient } from 'ipfs-http-client';
 import { logger } from './logger.js';
 import fetch from 'node-fetch';
+import { CID } from 'multiformats/cid';
 
 interface IPFSConfig {
   host: string;
   port: number;
-  protocol: string;
   apiPath: string;
+}
+
+interface IPFSPin {
+  cid: CID;
+  type: string;
+}
+
+interface IPFSPinRemoteService {
+  ls(options: { cid: string }): AsyncIterable<{ cid: CID; status: string }>;
+}
+
+interface IPFSPinService {
+  ls(): AsyncIterable<IPFSPin>;
+  rm(cid: string): Promise<void>;
+  add(cid: string): Promise<void>;
+  remote: IPFSPinRemoteService;
+}
+
+interface IPFSFilesService {
+  stat(path: string): Promise<{ 
+    cid: CID;
+    size: number;
+    cumulativeSize: number;
+    type: string;
+    blocks: number;
+    mtime: number;
+  }>;
 }
 
 export class IPFSService {
   private baseUrl: string;
-  private ipfs;
-  private static instance: IPFSService;
+  private ipfs: IPFSHTTPClient;
+  private pin: IPFSPinService;
+  private files: IPFSFilesService;
   private ready: boolean = false;
+  private static instance: IPFSService | null = null;
 
-  constructor(config: Partial<IPFSConfig> = {}) {
+  private constructor(config: Partial<IPFSConfig> = {}) {
     const defaultConfig: IPFSConfig = {
       host: process.env.IPFS_HOST || 'localhost',
       port: parseInt(process.env.IPFS_PORT || '5001'),
-      protocol: process.env.IPFS_PROTOCOL || 'http',
       apiPath: '/api/v0'
     };
 
     const finalConfig = { ...defaultConfig, ...config };
-    this.baseUrl = `${finalConfig.protocol}://${finalConfig.host}:${finalConfig.port}${finalConfig.apiPath}`;
+    const protocol = process.env.IPFS_PROTOCOL || 'http';
+
     // Ensure we're using the same port configuration throughout
-    const ipfsUrl = `${finalConfig.protocol}://${finalConfig.host}:${finalConfig.port}`;
+    const ipfsUrl = `${protocol}://${finalConfig.host}:${finalConfig.port}`;
     this.ipfs = create({ url: process.env.IPFS_API || ipfsUrl });
-    this.checkConnection();
+    this.pin = this.ipfs.pin as unknown as IPFSPinService;
+    this.files = this.ipfs.files as unknown as IPFSFilesService;
+    this.baseUrl = `${ipfsUrl}${finalConfig.apiPath}`;
   }
 
-  private async checkConnection() {
-    try {
-      await this.ipfs.id();
-      this.ready = true;
-      logger.info('IPFS connection established');
-    } catch (error) {
-      this.ready = false;
-      logger.error('Failed to connect to IPFS:', error);
-    }
-  }
-
-  isReady(): boolean {
-    return this.ready;
-  }
-
-  static getInstance(): IPFSService {
+  public static async getInstance(config?: Partial<IPFSConfig>): Promise<IPFSService> {
     if (!IPFSService.instance) {
-      IPFSService.instance = new IPFSService();
+      IPFSService.instance = new IPFSService(config);
+      await IPFSService.instance.checkConnection();
     }
     return IPFSService.instance;
   }
 
-  async uploadFile(buffer: Buffer): Promise<string> {
+  public static async waitForReady(timeoutMs: number = 30000): Promise<boolean> {
+    const instance = await this.getInstance();
+    const startTime = Date.now();
+    
+    while (Date.now() - startTime < timeoutMs) {
+      if (instance.isReady()) {
+        return true;
+      }
+      await new Promise(resolve => setTimeout(resolve, 1000));
+      await instance.checkConnection();
+    }
+    
+    return instance.isReady();
+  }
+
+  private async checkConnection(): Promise<void> {
     try {
-      const formData = new FormData();
-      formData.append('file', buffer);
-
-      const response = await axios.post(`${this.baseUrl}/add`, formData, {
-        headers: {
-          ...formData.getHeaders(),
-          'Content-Type': 'multipart/form-data'
-        },
-        params: {
-          pin: true // Automatically pin the file
-        }
-      });
-
-      return response.data.Hash;
+      const response = await fetch(`${this.baseUrl}/version`);
+      if (response.ok) {
+        this.ready = true;
+        logger.info('IPFS connection established');
+      }
     } catch (error) {
-      logger.error('Error uploading to IPFS:', error);
+      logger.error('Failed to connect to IPFS:', error);
+      this.ready = false;
+    }
+  }
+
+  public isReady(): boolean {
+    return this.ready;
+  }
+
+  async addFile(buffer: Buffer): Promise<{ cid: string; size: number }> {
+    try {
+      const result = await this.ipfs.add(buffer);
+      await this.pin.add(result.cid.toString());
+      return {
+        cid: result.cid.toString(),
+        size: result.size
+      };
+    } catch (error) {
+      logger.error('Error adding file to IPFS:', error);
       throw error;
     }
   }
@@ -80,6 +121,7 @@ export class IPFSService {
   async addBuffer(buffer: Buffer): Promise<{ cid: string }> {
     try {
       const result = await this.ipfs.add(buffer);
+      await this.pin.add(result.cid.toString());
       return { cid: result.cid.toString() };
     } catch (error) {
       logger.error('Error adding buffer to IPFS:', error);
@@ -87,14 +129,9 @@ export class IPFSService {
     }
   }
 
-  async getPublicGatewayUrl(): Promise<string> {
-    // Use a reliable public gateway
-    return 'https://ipfs.io';
-  }
-
   async pinFile(cid: string): Promise<void> {
     try {
-      await this.ipfs.pin.add(cid);
+      await this.pin.add(cid);
       logger.info(`File ${cid} pinned successfully`);
     } catch (error) {
       logger.error(`Error pinning file ${cid}:`, error);
@@ -102,15 +139,73 @@ export class IPFSService {
     }
   }
 
+  async getPublicGatewayUrl(): Promise<string> {
+    // Use configurable gateway with fallback
+    return process.env.IPFS_PUBLIC_GATEWAY || 'https://ipfs.io';
+  }
+
   async isFileAvailable(cid: string): Promise<boolean> {
     try {
-      const response = await fetch(`${await this.getPublicGatewayUrl()}/ipfs/${cid}`, {
+      const gatewayUrl = await this.getPublicGatewayUrl();
+      const response = await fetch(`${gatewayUrl}/ipfs/${cid}`, {
         method: 'HEAD'
       });
       return response.ok;
     } catch (error) {
       logger.error(`Error checking file availability for ${cid}:`, error);
       return false;
+    }
+  }
+
+  async listPins(): Promise<Array<{ cid: string }>> {
+    try {
+      const pins = this.pin.ls();
+      const results: Array<{ cid: string }> = [];
+      for await (const pin of pins) {
+        results.push({ cid: pin.cid.toString() });
+      }
+      return results;
+    } catch (error) {
+      logger.error('Error listing pins:', error);
+      throw error;
+    }
+  }
+
+  async getPinInfo(cid: string): Promise<{ peerCount: number }> {
+    try {
+      const peers = this.pin.remote.ls({ cid });
+      const peerList = [];
+      for await (const peer of peers) {
+        peerList.push(peer);
+      }
+      return {
+        peerCount: peerList.length + 1 // +1 for our own pin
+      };
+    } catch (error) {
+      logger.error(`Error getting pin info for ${cid}:`, error);
+      throw error;
+    }
+  }
+
+  async getFileStat(cid: string): Promise<{ mtime: Date }> {
+    try {
+      const stat = await this.files.stat(`/ipfs/${cid}`);
+      return {
+        mtime: new Date(stat.mtime)
+      };
+    } catch (error) {
+      logger.error(`Error getting file stat for ${cid}:`, error);
+      throw error;
+    }
+  }
+
+  async unpinFile(cid: string): Promise<void> {
+    try {
+      await this.pin.rm(cid);
+      logger.info(`Unpinned file: ${cid}`);
+    } catch (error) {
+      logger.error(`Error unpinning file ${cid}:`, error);
+      throw error;
     }
   }
 }
