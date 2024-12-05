@@ -1,13 +1,66 @@
 # Server Identity Setup
 
-This document outlines how the server's identity is configured and managed, including default assets and configuration settings.
+This document outlines how the server's identity is configured and managed, including key generation, default assets, and configuration settings.
 
 ## Directory Structure
 
 ```
+/scripts
+  generate-keys.sh     # Key generation script
+  convert-keys.js      # Key format conversion utility
+/.keys                 # Development key storage (not in production)
+  nostr_profile.json   # Server's Nostr profile and keys (dev only)
 /config
   /assets
-    default-avatar.png   # Default profile image for users
+    default-avatar.png # Default profile image for users
+```
+
+## Key Generation
+
+### Development Mode
+```bash
+# Generate development keys
+./scripts/generate-keys.sh --env development
+
+# Keys are stored in .keys/nostr_profile.json with format:
+{
+  "private_key": "hex_private_key",
+  "public_key": "hex_public_key",
+  "npub": "npub1...",
+  "nsec": "nsec1...",
+  "description": "development profile for nostr-ipfs-file-store",
+  "environment": "development",
+  "key_storage": "local",
+  "metadata": {
+    "name": "MaiQR IPFS Service",
+    "about": "IPFS file storage service for MaiQR platform",
+    "picture": "ipfs://...",  # If IPFS is available
+    "nip05": "ipfs@maiqr.app",
+    "website": "https://maiqr.app"
+  }
+}
+```
+
+### Production Mode
+```bash
+# First, configure Supabase in .env
+SUPABASE_URL=your-project-url
+SUPABASE_KEY=your-anon-key
+
+# Generate production keys
+./scripts/generate-keys.sh --env production
+
+# Keys are displayed once and must be stored securely
+# Profile excludes sensitive data and indicates Supabase storage:
+{
+  "description": "production profile for nostr-ipfs-file-store",
+  "environment": "production",
+  "key_storage": "supabase",
+  "metadata": {
+    "name": "MaiQR IPFS Service",
+    ...
+  }
+}
 ```
 
 ## Default Assets
@@ -40,29 +93,42 @@ const defaultAssetsService = DefaultAssetsService.getInstance();
 const avatarUrl = await defaultAssetsService.getDefaultAvatarSource();
 ```
 
-#### Environment Variables
+## Environment Configuration
+
 The following environment variables affect server identity:
 
 ```env
+# Basic Configuration
 NODE_ENV=development     # Controls development/production behavior
-SERVICE_NAME=           # Server name displayed in logs and metadata
+SERVICE_NAME=            # Server name displayed in logs and metadata
+
+# Key Management (Production)
+KEY_MANAGEMENT_MODE=production  # Use Supabase for key storage
+SUPABASE_URL=           # Supabase project URL
+SUPABASE_KEY=           # Supabase anon key
+
+# Nostr Keys (Set after generation)
+NOSTR_PRIVATE_KEY=      # Server's private key (hex)
+NOSTR_PUBLIC_KEY=       # Server's public key (hex)
 ```
 
 ## Server Initialization Process
 
-1. **Startup**
-   - Server loads environment variables
-   - Initializes core services
-   - Sets up WebSocket connections
+1. Environment Detection
+   - Check `NODE_ENV` and `KEY_MANAGEMENT_MODE`
+   - Load appropriate configuration
 
-2. **Asset Management**
-   - Checks for existence of default assets
-   - In production: Uploads assets to IPFS
-   - In development: Waits for IPFS node before upload
+2. Key Management
+   - Development: Load from `.keys/nostr_profile.json`
+   - Production: Retrieve from Supabase or environment variables
 
-3. **Identity Verification**
-   - Verifies all required assets are available
-   - Logs any missing or failed configurations
+3. Asset Preparation
+   - Upload default avatar to IPFS if needed
+   - Update profile picture CID
+
+4. Service Start
+   - Initialize with loaded identity
+   - Begin accepting requests
 
 ## Troubleshooting
 

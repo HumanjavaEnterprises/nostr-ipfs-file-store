@@ -33,6 +33,20 @@ generate_hex() {
     openssl rand -hex 32
 }
 
+# Function to convert keys using Node.js script
+convert_keys() {
+    local private_key=$1
+    local env=${2:-development}
+    
+    if [ -z "$private_key" ]; then
+        echo -e "${RED}Error: Private key is required for conversion${NC}"
+        exit 1
+    fi
+
+    # Convert keys using Node.js script
+    node "$PROJECT_ROOT/scripts/convert-keys.js" "$private_key" "$env"
+}
+
 # Function to generate default profile image
 generate_profile_image() {
     local profile_dir="$1"
@@ -102,6 +116,26 @@ setup_dev_keys() {
     local private_key
     private_key=$(generate_hex)
     
+    # Convert keys to get npub
+    echo -e "${GREEN}Converting keys to Nostr format...${NC}"
+    local key_info
+    key_info=$(convert_keys "$private_key" "$ENVIRONMENT")
+    
+    if [ $? -ne 0 ]; then
+        echo -e "${RED}Failed to convert keys${NC}"
+        exit 1
+    fi
+    
+    # Extract values from key_info JSON
+    local public_key
+    local npub
+    local nsec
+    local profile
+    public_key=$(echo "$key_info" | jq -r '.publicKey')
+    npub=$(echo "$key_info" | jq -r '.npub')
+    nsec=$(echo "$key_info" | jq -r '.nsec')
+    profile=$(echo "$key_info" | jq -r '.profile')
+    
     # Generate profile image
     echo -e "${GREEN}Generating profile image...${NC}"
     if generate_profile_image "$keys_dir"; then
@@ -110,6 +144,8 @@ setup_dev_keys() {
         ipfs_cid=$(upload_to_ipfs "$keys_dir/profile.png")
         if [ -n "$ipfs_cid" ]; then
             echo -e "${GREEN}Profile image uploaded to IPFS: $ipfs_cid${NC}"
+            # Update profile picture in metadata
+            profile=$(echo "$profile" | jq --arg cid "ipfs://$ipfs_cid" '.metadata.picture = $cid')
         else
             echo -e "${YELLOW}Failed to upload profile image to IPFS${NC}"
         fi
@@ -117,26 +153,11 @@ setup_dev_keys() {
         echo -e "${YELLOW}Failed to generate profile image${NC}"
     fi
     
-    # Create profile JSON
-    cat > "$keys_dir/nostr_profile.json" << EOF
-{
-  "private_key": "$private_key",
-  "public_key": "",
-  "description": "Development profile for nostr-ipfs-file-store",
-  "created_at": "$(date +%Y-%m-%d)",
-  "environment": "development",
-  "metadata": {
-    "name": "MaiQR IPFS Service",
-    "about": "IPFS file storage service for MaiQR platform",
-    "picture": "${ipfs_cid:+"ipfs://$ipfs_cid"}",
-    "nip05": "ipfs@maiqr.app",
-    "lud16": "",
-    "website": "https://maiqr.app"
-  }
-}
-EOF
+    # Save profile to file
+    echo "$profile" > "$keys_dir/nostr_profile.json"
 
     echo -e "${GREEN}Development keys generated successfully in $keys_dir${NC}"
+    echo -e "${GREEN}Public Key (npub): $npub${NC}"
     
     # Clean up
     [ -f "$keys_dir/profile.png" ] && rm "$keys_dir/profile.png"
@@ -144,28 +165,64 @@ EOF
 
 # Function to setup production keys
 setup_prod_keys() {
+    # Check for .env file
+    if [ ! -f "$PROJECT_ROOT/.env" ]; then
+        echo -e "${RED}Error: No .env file found${NC}"
+        echo -e "${YELLOW}In production, you must configure Supabase credentials in .env before generating keys${NC}"
+        exit 1
+    fi
+
+    # Source the .env file to get Supabase credentials
+    source "$PROJECT_ROOT/.env"
+
+    # Check for Supabase configuration
+    if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_KEY" ]; then
+        echo -e "${RED}Error: Supabase credentials not found in .env${NC}"
+        echo -e "${YELLOW}In production, keys are stored in Supabase. Please add the following to your .env:${NC}"
+        echo -e "${YELLOW}SUPABASE_URL=your-project-url${NC}"
+        echo -e "${YELLOW}SUPABASE_KEY=your-anon-key${NC}"
+        exit 1
+    fi
+
     echo -e "${GREEN}Generating production keys...${NC}"
     
     # Generate keys
     local private_key
     private_key=$(generate_hex)
+    
+    # Convert keys to get npub
+    echo -e "${GREEN}Converting keys to Nostr format...${NC}"
+    local key_info
+    key_info=$(convert_keys "$private_key" "$ENVIRONMENT")
+    
+    if [ $? -ne 0 ]; then
+        echo -e "${RED}Failed to convert keys${NC}"
+        exit 1
+    fi
+    
+    # Extract values from key_info JSON
+    local public_key
+    local npub
+    local nsec
+    local profile
+    public_key=$(echo "$key_info" | jq -r '.publicKey')
+    npub=$(echo "$key_info" | jq -r '.npub')
+    nsec=$(echo "$key_info" | jq -r '.nsec')
+    profile=$(echo "$key_info" | jq -r '.profile')
 
-    # Create the JSON structure that would be stored in production
-    local nostr_profile
-    nostr_profile=$(cat << EOF
-{
-  "private_key": "$private_key",
-  "public_key": "",
-  "description": "Production profile for nostr-ipfs-file-store",
-  "created_at": "$(date +%Y-%m-%d)",
-  "environment": "production"
-}
-EOF
-)
-
-    # In production, we would store these in a secure environment
-    echo -e "${YELLOW}Production Keys (store these securely):${NC}"
-    echo "Nostr Profile: $nostr_profile"
+    # In production, we display but don't save the keys
+    echo -e "${YELLOW}Production Keys Generated${NC}"
+    echo -e "${RED}IMPORTANT: These keys are only displayed once and NOT saved to any file.${NC}"
+    echo -e "${RED}Please store them securely (e.g., in a password manager or secure environment variables)${NC}"
+    echo
+    echo -e "${YELLOW}Keys to store securely:${NC}"
+    echo -e "Private Key (hex): $private_key"
+    echo -e "Public Key (hex): $public_key"
+    echo -e "Private Key (nsec): $nsec"
+    echo -e "Public Key (npub): $npub"
+    echo
+    echo -e "${YELLOW}Profile that will be stored:${NC}"
+    echo "$profile" | jq .
 }
 
 # Main execution

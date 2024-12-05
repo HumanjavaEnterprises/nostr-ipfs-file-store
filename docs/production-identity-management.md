@@ -5,8 +5,40 @@ This document outlines how server identities, API keys, and credentials are mana
 ## Overview
 
 In production, server identities and credentials are managed through two primary mechanisms:
-1. Supabase Database (primary source)
-2. Local `.keys` directory (fallback/backup)
+1. Supabase Database (primary source for production)
+2. Local `.keys` directory (development only)
+
+## Key Generation Process
+
+### Development Mode
+In development mode:
+1. Keys are generated using `./scripts/generate-keys.sh --env development`
+2. Keys are stored locally in `.keys/nostr_profile.json`
+3. The profile includes:
+   - Private and public keys (hex format)
+   - npub and nsec keys (Nostr format)
+   - Server metadata (name, about, etc.)
+   - Profile picture (uploaded to IPFS if available)
+
+### Production Mode
+In production mode:
+1. Configure Supabase credentials in `.env`:
+   ```env
+   SUPABASE_URL=your-project-url
+   SUPABASE_KEY=your-anon-key
+   ```
+
+2. Generate keys using `./scripts/generate-keys.sh --env production`
+   - Keys are displayed ONCE and must be stored securely
+   - Keys are NOT saved to any local files
+   - Profile JSON excludes sensitive keys
+   - Profile indicates `key_storage: "supabase"`
+
+3. Store the generated keys securely:
+   - Private Key (hex): For environment variables
+   - Public Key (hex): For environment variables
+   - Private Key (nsec): For secure backup
+   - Public Key (npub): For public identification
 
 ## Supabase Configuration
 
