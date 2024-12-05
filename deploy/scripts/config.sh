@@ -18,13 +18,14 @@ check_ipfs() {
             # macOS
             brew install ipfs
         else
-            # Linux
-            wget https://dist.ipfs.tech/kubo/v0.32.1/kubo_v0.32.1_linux-amd64.tar.gz
-            tar -xvzf kubo_v0.32.1_linux-amd64.tar.gz
+            # Ubuntu/Debian
+            echo -e "${YELLOW}Downloading and installing IPFS...${NC}"
+            wget https://dist.ipfs.tech/kubo/v0.22.0/kubo_v0.22.0_linux-amd64.tar.gz
+            tar -xvzf kubo_v0.22.0_linux-amd64.tar.gz
             cd kubo
             sudo bash install.sh
             cd ..
-            rm -rf kubo kubo_v0.32.1_linux-amd64.tar.gz
+            rm -rf kubo kubo_v0.22.0_linux-amd64.tar.gz
         fi
     else
         echo -e "${GREEN}IPFS is already installed${NC}"
