@@ -2,6 +2,37 @@
 
 This document outlines how server identities, API keys, and credentials are managed in production environments.
 
+## ⚠️ CRITICAL SECURITY WARNING ⚠️
+
+**YOUR SERVER'S PRIVATE KEYS ARE ABSOLUTELY CRITICAL AND IRREPLACEABLE!**
+
+### Why These Keys Are Critical:
+- They represent your server's permanent identity
+- They control access to all files stored by your server
+- They CANNOT be recovered if lost
+- If compromised, an attacker could impersonate your server
+
+### REQUIRED Key Storage Steps:
+1. **IMMEDIATELY** after generating keys:
+   - Write down BOTH hex and nsec formats
+   - Store in AT LEAST TWO secure, offline locations
+   - Use a password manager's secure notes feature
+   - Consider a physical backup in a secure location
+
+2. **NEVER**:
+   - Store keys in cloud services
+   - Share keys over chat or email
+   - Commit keys to version control
+   - Leave keys in easily accessible files
+
+**YOU ARE SOLELY RESPONSIBLE FOR SECURING THESE KEYS**
+
+If you lose these keys:
+- Your server's identity will be permanently lost
+- You'll need to deploy a new server with new keys
+- All existing file references will break
+- Recovery will be extremely difficult or impossible
+
 ## Overview
 
 In production, server identities and credentials are managed through two primary mechanisms:
@@ -319,8 +350,9 @@ async function emergencyFallback() {
 2. The script will:
    - Generate a new Nostr keypair
    - Display both hex and Nostr formats (npub/nsec)
-   - Create a production profile JSON without sensitive keys
-   - Store the public key in Supabase (if configured)
+   - **PAUSE** for you to confirm you've securely saved the keys
+   - Create a production profile JSON (without sensitive keys)
+   - Store only the public key and metadata in Supabase
 
 3. Copy the generated hex keys to your production `.env` file:
    ```bash

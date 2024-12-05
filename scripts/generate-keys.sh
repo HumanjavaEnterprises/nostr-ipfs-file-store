@@ -210,7 +210,7 @@ setup_prod_keys() {
     nsec=$(echo "$key_info" | jq -r '.nsec')
     profile=$(echo "$key_info" | jq -r '.profile')
 
-    # In production, we display but don't save the keys
+    # In production, display but don't save the keys
     echo -e "${YELLOW}Production Keys Generated${NC}"
     echo -e "${RED}IMPORTANT: These keys are only displayed once and NOT saved to any file.${NC}"
     echo -e "${RED}Please store them securely (e.g., in a password manager or secure environment variables)${NC}"
@@ -223,6 +223,41 @@ setup_prod_keys() {
     echo
     echo -e "${YELLOW}Profile that will be stored:${NC}"
     echo "$profile" | jq .
+
+    # Display key backup warning
+    display_key_warning
+}
+
+# Function to display key backup warning
+display_key_warning() {
+  echo -e "\n\033[1;31m⚠️  CRITICAL SECURITY WARNING ⚠️\033[0m"
+  echo -e "\033[1;31mYOUR SERVER'S PRIVATE KEYS ARE ABSOLUTELY CRITICAL AND IRREPLACEABLE!\033[0m"
+  echo
+  echo "These keys:"
+  echo "- Represent your server's permanent identity"
+  echo "- Control access to all stored files"
+  echo "- CANNOT be recovered if lost"
+  echo "- If compromised, allow attackers to impersonate your server"
+  echo
+  echo -e "\033[1;33mBefore continuing, you MUST:\033[0m"
+  echo "1. Write down BOTH hex and nsec formats"
+  echo "2. Store in AT LEAST TWO secure, offline locations"
+  echo "3. Use a password manager's secure notes feature"
+  echo "4. Consider a physical backup in a secure location"
+  echo
+  echo -e "\033[1;31mNEVER:\033[0m"
+  echo "- Store keys in cloud services"
+  echo "- Share keys over chat or email"
+  echo "- Commit keys to version control"
+  echo "- Leave keys in easily accessible files"
+  echo
+  echo -e "\033[1;37mYOU ARE SOLELY RESPONSIBLE FOR SECURING THESE KEYS\033[0m"
+  echo
+  read -p "Have you securely saved these keys in multiple locations? (yes/no) " confirm
+  if [[ "$confirm" != "yes" ]]; then
+    echo "Please save your keys securely before continuing."
+    exit 1
+  fi
 }
 
 # Main execution
