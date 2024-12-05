@@ -4,18 +4,26 @@ After=network.target
 
 [Service]
 Type=simple
-User=ipfs
-WorkingDirectory=/opt/nostr-ipfs-file-store
-ExecStart=/usr/bin/npm start
+User=ipfs-store
+Group=ipfs-store
+WorkingDirectory=/opt/ipfs-store
+ExecStart=/usr/bin/node dist/server.js
 Restart=always
-Environment=NODE_ENV=production
-Environment=PORT=3000
+RestartSec=10
 
-# Security measures
+# Resource Management
+MemoryLimit=1G
+MemoryHigh=800M
+CPUQuota=80%
+TasksMax=4096
+LimitNOFILE=65535
+
+# Security
 NoNewPrivileges=true
-ProtectSystem=full
-PrivateTmp=true
+ProtectSystem=strict
 ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
 ProtectKernelTunables=true
 ProtectKernelModules=true
 ProtectControlGroups=true

@@ -10,6 +10,7 @@ import cors from 'cors';
 import helmet from 'helmet';
 import { metricsRoutes } from './routes/metrics.js';
 import uploadRoutes from './routes/upload.js';
+import healthRoutes from './routes/health';
 import { configureSecurityMiddleware } from './config/security.config.js';
 import { logger } from './services/logger.js';
 import { createServer } from 'http';
@@ -155,6 +156,7 @@ app.get('/', (req, res) => {
 // API routes
 app.use('/api', metricsRoutes);
 app.use('/api', uploadRoutes);
+app.use('/api', healthRoutes);
 
 // Status endpoint
 app.get('/api/status', async (req, res) => {
