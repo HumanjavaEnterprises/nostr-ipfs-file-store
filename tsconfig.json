@@ -16,7 +16,7 @@
       "@/*": ["./*"]
     },
     "lib": ["es2022", "ESNext.AsyncIterable", "dom"],
-    "types": ["node", "vitest/globals"],
+    "types": ["node", "jest"],
     "allowJs": true,
     "resolveJsonModule": true,
     "sourceMap": true
