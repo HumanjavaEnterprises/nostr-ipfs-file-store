@@ -1,6 +1,6 @@
-import { ipfs } from './ipfs';
-import { redis } from './redis';
-import { logger } from './logger';
+import { IPFSService } from './ipfs.js';
+import { RedisService } from './redis.js';
+import { logger } from './logger.js';
 import os from 'os';
 
 export interface HealthStatus {
@@ -36,9 +36,13 @@ export interface HealthStatus {
 
 class HealthService {
   private readonly version: string;
+  private ipfsService: Promise<IPFSService>;
+  private redisService: Promise<RedisService>;
 
   constructor() {
     this.version = process.env.npm_package_version || '1.0.0';
+    this.ipfsService = IPFSService.getInstance();
+    this.redisService = RedisService.getInstance();
   }
 
   async getStatus(): Promise<HealthStatus> {
@@ -70,14 +74,19 @@ class HealthService {
 
   private async checkIPFS() {
     try {
-      const [id, stats] = await Promise.all([
-        ipfs.id(),
-        ipfs.stats.repo(),
+      const ipfs = await this.ipfsService;
+      if (!ipfs.isReady()) {
+        return { connected: false };
+      }
+
+      const [stats, peerCount] = await Promise.all([
+        ipfs.getRepoStats(),
+        ipfs.getPeerCount(),
       ]);
 
       return {
         connected: true,
-        peers: (await ipfs.swarm.peers()).length,
+        peers: peerCount,
         repoSize: stats.repoSize.toString(),
       };
     } catch (error) {
@@ -88,10 +97,15 @@ class HealthService {
 
   private async checkRedis() {
     try {
-      const info = await redis.info();
+      const redis = await this.redisService;
+      if (!redis.isReady()) {
+        return { connected: false };
+      }
+
+      const info = await redis.getInfo();
       return {
         connected: true,
-        memoryUsage: info.used_memory_human,
+        memoryUsage: info.used_memory_human || 'unknown',
       };
     } catch (error) {
       logger.error('Redis health check failed', { error });

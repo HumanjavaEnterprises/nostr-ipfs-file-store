@@ -27,13 +27,18 @@ router.post('/upload',
             }
 
             const ipfsService = await IPFSService.getInstance();
-            const result = await ipfsService.addFile(req.file.buffer);
+            // Upload to IPFS
+            const result = await ipfsService.uploadFile(req.file.buffer, {
+                filename: req.file.originalname,
+                pin: true
+            });
 
             res.json({
                 success: true,
-                cid: result.cid.toString(),
+                cid: result.cid,
                 size: result.size,
-                type: req.file.mimetype
+                type: req.file.mimetype,
+                filename: req.file.originalname
             });
         } catch (error) {
             console.error('Upload error:', error);

@@ -1,6 +1,6 @@
 import { Router } from 'express';
-import { healthService } from '../services/health.service';
-import { logger } from '../services/logger';
+import { healthService } from '../services/health.service.js';
+import { logger } from '../services/logger.js';
 
 const router = Router();
 

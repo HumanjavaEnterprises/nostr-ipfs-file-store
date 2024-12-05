@@ -12,6 +12,7 @@ An open-source, decentralized profile storage solution that integrates IPFS with
 
 - Node.js v16 or higher
 - IPFS daemon (optional, will run embedded node)
+- Redis server (required for caching and session management)
 - Nostr key pair (required)
   - `npub` (public key) for authentication
   - `nsec` (private key) for signing updates
@@ -25,7 +26,10 @@ An open-source, decentralized profile storage solution that integrates IPFS with
 - 📝 Profile metadata management
 - 🔄 Automatic pinning of uploaded content
 - 💾 Persistent IPFS storage across restarts
-- 🔍 Health monitoring endpoints
+- 🔍 Enhanced health monitoring and diagnostics
+- ⚡ Improved file upload performance
+- 🧹 Automatic file expiration management
+- 📊 IPFS node statistics and peer tracking
 
 ## 🌟 Why Open Source?
 
@@ -42,6 +46,15 @@ We believe in the power of open collaboration and transparency. This project aim
 # Clone the repository
 git clone https://github.com/HumanjavaEnterprises/nostr-ipfs-file-store.git
 cd nostr-ipfs-file-store
+
+# Install Redis (if not already installed)
+# On macOS:
+brew install redis
+brew services start redis
+# On Linux:
+sudo apt-get update
+sudo apt-get install redis-server
+sudo systemctl start redis-server
 
 # Install dependencies
 npm install
@@ -98,29 +111,68 @@ See [Deployment Guide](docs/deployment-guide.md) for detailed instructions.
 └── test/                  # Test files
 ```
 
-## Deployment
+## Configuration
 
-The deployment process has been standardized with the following structure:
+### Environment Variables
 
-1. **Configuration Files**
-   - `deploy/nginx/ipfs-store.conf`: Nginx configuration for reverse proxy
-   - `deploy/scripts/ipfs-store.service`: Systemd service configuration
-   - `deploy/scripts/config.sh`: Environment configuration script
-   - `deploy/scripts/deploy.sh`: Main deployment script
+Key environment variables for configuration:
 
-2. **Utility Scripts**
-   - `scripts/check-ipfs.js`: Verify IPFS node and service health
-   - `scripts/startup.sh`: Start the service in production
-   - `scripts/shutdown.sh`: Gracefully stop the service
-   - `scripts/dev-startup.sh`: Start the service in development mode
+```bash
+# IPFS Configuration
+IPFS_HOST=localhost
+IPFS_PORT=5001
+IPFS_PROTOCOL=http
+IPFS_API=http://localhost:5001
+IPFS_PUBLIC_GATEWAY=https://ipfs.io
+IPFS_MAX_FILE_SIZE=5242880  # 5MB
 
-## Architecture
+# File Expiration Configuration
+ENABLE_FILE_EXPIRATION=true
+FILE_EXPIRATION_DAYS=90
+CLEANUP_INTERVAL_HOURS=24
+KEEP_PINNED_FILES=true
 
-The service runs three main components:
-- HTML frontend (Port 3001)
-- IPFS Swarm (Port 4001)
-- IPFS API Server (Port 5001)
-- IPFS Gateway (Port 8080)
+# See .env.example for complete list
+```
+
+### Health Monitoring
+
+The service now includes enhanced health monitoring endpoints:
+
+- `/health/ipfs` - IPFS node status and statistics
+- `/health/peers` - Connected peer count and status
+- `/health/repo` - Repository statistics and disk usage
+
+### File Management
+
+New file management features:
+
+- Automatic file expiration after configurable period
+- Configurable cleanup intervals
+- Option to preserve pinned files
+- Enhanced upload performance with streaming
+- Improved error handling and logging
+
+## Recent Updates
+
+### IPFS Service Enhancements
+- Added comprehensive health check endpoints
+- Implemented file expiration management
+- Improved file upload performance
+- Added public gateway URL configuration
+- Enhanced error handling and logging
+
+### TypeScript Improvements
+- Fixed type definitions in IPFS service
+- Added proper typing for CID handling
+- Improved code organization and modularity
+- Enhanced type safety across services
+
+### Documentation
+- Updated deployment guide with new configuration options
+- Added health monitoring documentation
+- Improved maintenance guide with new features
+- Updated architecture documentation
 
 ## Installation
 
@@ -129,24 +181,21 @@ The service runs three main components:
 git clone https://github.com/HumanjavaEnterprises/nostr-ipfs-file-store.git
 cd nostr-ipfs-file-store
 
+# Install Redis (if not already installed)
+# On macOS:
+brew install redis
+brew services start redis
+# On Linux:
+sudo apt-get update
+sudo apt-get install redis-server
+sudo systemctl start redis-server
+
 # Install dependencies
 npm install
 
 # Configure environment
 cp .env.example .env
 # Edit .env with your settings
-```
-
-## Configuration
-
-Create a `.env` file with:
-```env
-NODE_ENV=development
-API_PORT=5001
-GATEWAY_PORT=8080
-SWARM_PORT=4001
-IPFS_PATH=./data/ipfs
-NOSTR_RELAYS=wss://relay.damus.io,wss://relay.nostr.band
 ```
 
 ## Running with PM2

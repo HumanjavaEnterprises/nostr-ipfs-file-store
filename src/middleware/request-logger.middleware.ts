@@ -1,10 +1,23 @@
 import { Request, Response, NextFunction } from 'express';
-import { enhancedLogger } from '../services/enhanced-logger.service';
+import { enhancedLogger } from '../services/enhanced-logger.service.js';
 
-export function requestLogger(req: Request, res: Response, next: NextFunction) {
+// Extend Express Request type to include our custom properties
+declare global {
+  namespace Express {
+    interface Request {
+      requestId?: string;
+      requestStartTime?: number;
+    }
+  }
+}
+
+export const requestLoggerMiddleware = (req: Request, res: Response, next: NextFunction) => {
   // Initialize request context and add requestId to the request object
   const requestId = enhancedLogger.initRequestContext(req);
-  (req as any).requestId = requestId;
+  req.requestId = requestId;
+
+  // Store request start time
+  req.requestStartTime = Date.now();
 
   // Capture the original end function
   const originalEnd = res.end;
@@ -35,13 +48,9 @@ export function requestLogger(req: Request, res: Response, next: NextFunction) {
 
   // Add response time header
   res.on('finish', () => {
-    const duration = Date.now() - req[requestStartTime];
+    const duration = Date.now() - (req.requestStartTime || Date.now());
     res.setHeader('X-Response-Time', `${duration}ms`);
   });
-
-  // Store request start time
-  const requestStartTime = Symbol('requestStartTime');
-  req[requestStartTime] = Date.now();
 
   next();
 }

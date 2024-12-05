@@ -49,19 +49,35 @@ fi
 echo -e "${GREEN}Building the project...${NC}"
 cd "$PROJECT_ROOT" && npm run build
 
-# Start the PM2 process
-echo -e "${GREEN}Starting PM2 processes...${NC}"
-cd "$PROJECT_ROOT"
+# Create logs directory if it doesn't exist
+mkdir -p "$PROJECT_ROOT/logs"
 
 # Stop any existing processes
-pm2 stop ecosystem.config.cjs >/dev/null 2>&1
+echo -e "${YELLOW}Stopping existing processes...${NC}"
+pm2 stop all >/dev/null 2>&1
+pm2 delete all >/dev/null 2>&1
 
-# Start with development environment
-pm2 start ecosystem.config.cjs --env development
+# Start services in order with proper delays
+echo -e "${GREEN}Starting services...${NC}"
+
+# 1. Start Redis
+echo -e "${YELLOW}Starting Redis...${NC}"
+pm2 start ecosystem.config.cjs --only redis-server
+sleep 5  # Wait for Redis to fully start
+
+# 2. Start IPFS daemon
+echo -e "${YELLOW}Starting IPFS daemon...${NC}"
+pm2 start ecosystem.config.cjs --only ipfs-daemon
+sleep 5  # Wait for IPFS to fully start
+
+# 3. Start the main service
+echo -e "${YELLOW}Starting main service...${NC}"
+pm2 start ecosystem.config.cjs --only ipfs-file-serve
 
 # Display the process status
 echo -e "${GREEN}PM2 Process Status:${NC}"
 pm2 list
 
 echo -e "${GREEN}View logs with: pm2 logs${NC}"
-echo -e "${YELLOW}Stop server with: pm2 stop ecosystem.config.cjs${NC}"
+echo -e "${YELLOW}Stop all services with: pm2 stop all${NC}"
+echo -e "${YELLOW}Delete all services with: pm2 delete all${NC}"

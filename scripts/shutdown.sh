@@ -10,7 +10,7 @@ NC='\033[0m' # No Color
 SCRIPT_DIR="$( cd "$( dirname "${BASH_SOURCE[0]}" )" && pwd )"
 PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
 
-# Function to stop PM2 processes
+# Function to stop PM2 processes in reverse order
 stop_pm2() {
     echo -e "${GREEN}Stopping PM2 processes...${NC}"
     
@@ -30,10 +30,18 @@ stop_pm2() {
         pm2 delete ipfs-daemon
     fi
     
+    # Finally stop Redis
+    if pm2 list | grep -q "redis-server"; then
+        echo -e "${YELLOW}Stopping Redis...${NC}"
+        pm2 stop redis-server
+        sleep 2
+        pm2 delete redis-server
+    fi
+    
     echo -e "${GREEN}All PM2 processes stopped${NC}"
 }
 
-# Function to stop IPFS daemon gracefully
+# Function to ensure IPFS shutdown is clean
 stop_ipfs() {
     echo -e "${GREEN}Ensuring IPFS shutdown is clean...${NC}"
     
@@ -91,7 +99,7 @@ verify_ipfs_data() {
         echo -e "${GREEN}Size of IPFS data:${NC}"
         du -sh "$IPFS_PATH"
     else
-        echo -e "${RED}Warning: IPFS data directory not found at: $IPFS_PATH${NC}"
+        echo -e "${YELLOW}IPFS data directory not found${NC}"
     fi
 }
 

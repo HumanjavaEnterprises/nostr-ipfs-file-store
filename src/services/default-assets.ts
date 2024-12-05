@@ -38,7 +38,8 @@ export class DefaultAssetsService {
   public async uploadDefaultAvatarToIPFS(): Promise<string | null> {
     try {
       // Check if IPFS node is available
-      const isAvailable = await this.ipfsService.isFileAvailable('QmUNLLsPACCz1vLxQVkXqqLX5R1X345qqfHbsf67hvA3Nn');
+      const cid = 'QmUNLLsPACCz1vLxQVkXqqLX5R1X345qqfHbsf67hvA3Nn';
+      const isAvailable = await this.ipfsService.getFileStat(cid);
       if (!isAvailable) {
         logger.error('IPFS node is not available');
         return null;

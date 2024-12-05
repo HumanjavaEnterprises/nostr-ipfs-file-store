@@ -15,12 +15,20 @@ interface ProfileMetadata {
 }
 
 export class NostrService {
+  private static instance: NostrService | null = null;
   private relays: string[];
 
-  constructor() {
+  private constructor() {
     this.relays = process.env.NOSTR_RELAYS ? 
       process.env.NOSTR_RELAYS.split(',') : 
       ['wss://relay.damus.io', 'wss://relay.nostr.band'];
+  }
+
+  public static async getInstance(): Promise<NostrService> {
+    if (!NostrService.instance) {
+      NostrService.instance = new NostrService();
+    }
+    return NostrService.instance;
   }
 
   async verifySignature(pubkey: string, signature: string, data: any): Promise<boolean> {

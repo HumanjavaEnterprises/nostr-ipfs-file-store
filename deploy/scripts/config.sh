@@ -83,9 +83,41 @@ setup_env() {
     fi
 }
 
+# Check if Redis is installed and running
+check_redis() {
+    echo -e "${YELLOW}Checking Redis...${NC}"
+    if ! command -v redis-cli &> /dev/null; then
+        echo -e "${RED}Redis is not installed. Installing...${NC}"
+        if [[ "$OSTYPE" == "darwin"* ]]; then
+            # macOS
+            brew install redis
+            brew services start redis
+        else
+            # Linux
+            sudo apt-get update
+            sudo apt-get install -y redis-server
+            sudo systemctl start redis-server
+        fi
+    else
+        echo -e "${GREEN}Redis is installed${NC}"
+        # Check if Redis is running
+        if ! redis-cli ping &> /dev/null; then
+            echo -e "${RED}Redis is not running. Starting Redis...${NC}"
+            if [[ "$OSTYPE" == "darwin"* ]]; then
+                brew services start redis
+            else
+                sudo systemctl start redis-server
+            fi
+        else
+            echo -e "${GREEN}Redis is running${NC}"
+        fi
+    fi
+}
+
 # Main execution
 echo -e "${YELLOW}Setting up IPFS File Store...${NC}"
 check_ipfs
+check_redis
 init_ipfs
 configure_ipfs
 start_ipfs

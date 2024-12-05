@@ -10,15 +10,16 @@ import cors from 'cors';
 import helmet from 'helmet';
 import { metricsRoutes } from './routes/metrics.js';
 import uploadRoutes from './routes/upload.js';
-import healthRoutes from './routes/health';
+import healthRoutes from './routes/health.js';
 import { configureSecurityMiddleware } from './config/security.config.js';
 import { enhancedLogger as logger } from './services/enhanced-logger.service.js';
-import { requestLogger } from './middleware/request-logger.middleware';
+import { requestLoggerMiddleware } from './middleware/request-logger.middleware.js';
 import { createServer } from 'http';
 import { WebSocketService } from './services/websocket.js';
 import { IPFSService } from './services/ipfs.js';
 import { DefaultAssetsService } from './services/default-assets.js';
 import { ExpirationService } from './services/expiration.service.js';
+import { NostrService } from './services/nostr.js';
 import multer from 'multer';
 
 // Helper function to convert hex to Uint8Array
@@ -63,8 +64,9 @@ const port = process.env.PORT || 3001;
 app.use(cors());
 app.use(helmet());
 app.use(express.json());
+app.use(express.urlencoded({ extended: true }));
 app.use(express.static(path.join(__dirname, 'public')));
-app.use(requestLogger);  // Add request logging middleware
+app.use(requestLoggerMiddleware);  
 configureSecurityMiddleware(app);
 
 // Add security middleware
@@ -110,11 +112,13 @@ const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
 // Initialize services
 let ipfsService: IPFSService;
 let defaultAssetsService: DefaultAssetsService;
+let nostrService: NostrService;
 
 try {
   // Initialize IPFS service
   const ipfsInstance = await IPFSService.getInstance();
   ipfsService = ipfsInstance;
+  nostrService = await NostrService.getInstance();
   defaultAssetsService = await DefaultAssetsService.getInstance();
   
   // Wait for IPFS to be ready
@@ -154,6 +158,10 @@ app.get('/', (req, res) => {
 app.use('/api', metricsRoutes);
 app.use('/api', uploadRoutes);
 app.use('/api', healthRoutes);
+
+// Initialize profile routes with required services
+const { profileRoutes } = await import('./routes/profile.js');
+app.use('/api', profileRoutes(ipfsService, nostrService));
 
 // Status endpoint
 app.get('/api/status', async (req, res) => {

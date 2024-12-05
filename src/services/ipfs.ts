@@ -104,32 +104,76 @@ export class IPFSService {
     return this.ready;
   }
 
-  async addFile(buffer: Buffer): Promise<{ cid: string; size: number }> {
+  public async getRepoStats() {
     try {
-      const result = await this.ipfs.add(buffer);
-      await this.pin.add(result.cid.toString());
-      return {
-        cid: result.cid.toString(),
-        size: result.size
+      const response = await fetch(`${this.baseUrl}/stats/repo`);
+      if (!response.ok) {
+        throw new Error(`Failed to get repo stats: ${response.statusText}`);
+      }
+      return await response.json();
+    } catch (error) {
+      logger.error('Error getting repo stats:', error);
+      throw error;
+    }
+  }
+
+  public async getPeerCount(): Promise<number> {
+    try {
+      let peerCount = 0;
+      for await (const _ of this.ipfs.swarm.peers()) {
+        peerCount++;
+      }
+      return peerCount;
+    } catch (error) {
+      logger.error('Error getting peer count:', error);
+      return 0;
+    }
+  }
+
+  public async getFileStat(path: string) {
+    try {
+      return await this.files.stat(path);
+    } catch (error) {
+      logger.error(`Error getting file stat for ${path}:`, error);
+      throw error;
+    }
+  }
+
+  /**
+   * Upload a file to IPFS
+   * @param file Buffer containing the file data
+   * @param options Upload options (filename and pin)
+   * @returns Promise with the CID and size of the uploaded content
+   */
+  public async uploadFile(file: Buffer, options: { filename?: string; pin?: boolean } = {}): Promise<{ cid: string; size: number }> {
+    try {
+      const formData = new FormData();
+      formData.append('file', file, options.filename);
+      
+      const response = await axios.post(`${this.baseUrl}/add`, formData, {
+        headers: {
+          ...formData.getHeaders(),
+        },
+      });
+
+      const result = { 
+        cid: response.data.Hash,
+        size: response.data.Size || file.length
       };
+
+      // Pin the file if requested
+      if (options.pin) {
+        await this.pinFile(result.cid);
+      }
+
+      return result;
     } catch (error) {
-      logger.error('Error adding file to IPFS:', error);
+      logger.error('Error uploading file:', error);
       throw error;
     }
   }
 
-  async addBuffer(buffer: Buffer): Promise<{ cid: string }> {
-    try {
-      const result = await this.ipfs.add(buffer);
-      await this.pin.add(result.cid.toString());
-      return { cid: result.cid.toString() };
-    } catch (error) {
-      logger.error('Error adding buffer to IPFS:', error);
-      throw error;
-    }
-  }
-
-  async pinFile(cid: string): Promise<void> {
+  public async pinFile(cid: string): Promise<void> {
     try {
       await this.pin.add(cid);
       logger.info(`File ${cid} pinned successfully`);
@@ -139,47 +183,38 @@ export class IPFSService {
     }
   }
 
-  async getPublicGatewayUrl(): Promise<string> {
-    // Use configurable gateway with fallback
-    return process.env.IPFS_PUBLIC_GATEWAY || 'https://ipfs.io';
-  }
-
-  async isFileAvailable(cid: string): Promise<boolean> {
+  public async unpinFile(cid: string): Promise<void> {
     try {
-      const gatewayUrl = await this.getPublicGatewayUrl();
-      const response = await fetch(`${gatewayUrl}/ipfs/${cid}`, {
-        method: 'HEAD'
-      });
-      return response.ok;
+      await this.pin.rm(cid);
+      logger.info(`File ${cid} unpinned successfully`);
     } catch (error) {
-      logger.error(`Error checking file availability for ${cid}:`, error);
-      return false;
+      logger.error(`Error unpinning file ${cid}:`, error);
+      throw error;
     }
   }
 
-  async listPins(): Promise<Array<{ cid: string }>> {
+  public async listPins(): Promise<IPFSPin[]> {
     try {
-      const pins = this.pin.ls();
-      const results: Array<{ cid: string }> = [];
-      for await (const pin of pins) {
-        results.push({ cid: pin.cid.toString() });
+      const pins: IPFSPin[] = [];
+      for await (const pin of this.pin.ls()) {
+        pins.push(pin);
       }
-      return results;
+      return pins;
     } catch (error) {
       logger.error('Error listing pins:', error);
       throw error;
     }
   }
 
-  async getPinInfo(cid: string): Promise<{ peerCount: number }> {
+  public async getPinInfo(cid: string): Promise<{ peerCount: number }> {
     try {
       const peers = this.pin.remote.ls({ cid });
-      const peerList = [];
-      for await (const peer of peers) {
-        peerList.push(peer);
+      let peerCount = 0;
+      for await (const _ of peers) {
+        peerCount++;
       }
       return {
-        peerCount: peerList.length + 1 // +1 for our own pin
+        peerCount: peerCount + 1 // +1 for our own pin
       };
     } catch (error) {
       logger.error(`Error getting pin info for ${cid}:`, error);
@@ -187,25 +222,34 @@ export class IPFSService {
     }
   }
 
-  async getFileStat(cid: string): Promise<{ mtime: Date }> {
+  /**
+   * Add a buffer to IPFS
+   * @param buffer The buffer to add
+   * @returns Promise with the CID of the added content
+   */
+  async addBuffer(buffer: Buffer): Promise<{ cid: string }> {
     try {
-      const stat = await this.files.stat(`/ipfs/${cid}`);
-      return {
-        mtime: new Date(stat.mtime)
-      };
+      const formData = new FormData();
+      formData.append('file', buffer);
+      
+      const response = await axios.post(`${this.baseUrl}/add`, formData, {
+        headers: {
+          ...formData.getHeaders(),
+        },
+      });
+
+      return { cid: response.data.Hash };
     } catch (error) {
-      logger.error(`Error getting file stat for ${cid}:`, error);
+      logger.error('Error adding buffer to IPFS:', error);
       throw error;
     }
   }
 
-  async unpinFile(cid: string): Promise<void> {
-    try {
-      await this.pin.rm(cid);
-      logger.info(`Unpinned file: ${cid}`);
-    } catch (error) {
-      logger.error(`Error unpinning file ${cid}:`, error);
-      throw error;
-    }
+  /**
+   * Get the public gateway URL for IPFS content
+   * @returns The public gateway URL
+   */
+  async getPublicGatewayUrl(): Promise<string> {
+    return process.env.IPFS_PUBLIC_GATEWAY || 'https://ipfs.io';
   }
 }

@@ -39,13 +39,14 @@ export const profileRoutes = (ipfsService: IPFSService, nostrService: NostrServi
         return res.status(400).json({ error: 'No image file provided' });
       }
 
-      // Upload to IPFS
-      const { cid } = await ipfsService.addFile(req.file.buffer);
+      // Upload image to IPFS
+      const imageBuffer = Buffer.from(req.file.buffer);
+      const result = await ipfsService.uploadFile(imageBuffer);
 
       // Verify the signature
       const isValid = await nostrService.verifySignature(pubkey, signature, {
         action: 'upload',
-        cid: cid
+        cid: result.cid
       });
 
       if (!isValid) {
@@ -53,8 +54,8 @@ export const profileRoutes = (ipfsService: IPFSService, nostrService: NostrServi
       }
 
       res.json({
-        cid: cid,
-        url: `/ipfs/${cid}`
+        cid: result.cid,
+        url: `/ipfs/${result.cid}`
       });
     } catch (error) {
       console.error('Error uploading profile image:', error);

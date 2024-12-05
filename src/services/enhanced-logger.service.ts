@@ -248,3 +248,39 @@ class EnhancedLoggerService {
 }
 
 export const enhancedLogger = EnhancedLoggerService.getInstance();
+
+const logger = winston.createLogger({
+  level: process.env.LOG_LEVEL || 'info',
+  format: winston.format.combine(
+    winston.format.timestamp(),
+    winston.format.json()
+  ),
+  defaultMeta: { service: 'nostr-ipfs-file-store' },
+  transports: [
+    new winston.transports.Console({
+      format: winston.format.combine(
+        winston.format.colorize(),
+        winston.format.simple()
+      )
+    }),
+    new winston.transports.File({ 
+      filename: 'error.log', 
+      level: 'error',
+      dirname: 'logs'
+    }),
+    new winston.transports.File({ 
+      filename: 'combined.log',
+      dirname: 'logs'
+    })
+  ]
+});
+
+// Add request context
+export const addRequestContext = (req: any, res: any, next: any) => {
+  const requestId = req.headers['x-request-id'] || Math.random().toString(36).substring(7);
+  req.requestId = requestId;
+  logger.defaultMeta = { ...logger.defaultMeta, requestId };
+  next();
+};
+
+export { logger };

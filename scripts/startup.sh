@@ -84,21 +84,20 @@ check_env() {
 
 # Function to check IPFS daemon
 check_ipfs() {
+    echo -e "${GREEN}Checking IPFS daemon...${NC}"
     if ! command -v ipfs &> /dev/null; then
-        echo -e "${RED}IPFS is not installed. Please install it first:${NC}"
-        echo -e "${YELLOW}brew install ipfs${NC}"
+        echo -e "${RED}IPFS is not installed. Please install it first${NC}"
         exit 1
     fi
+}
 
-    # Initialize IPFS if needed
-    if [ ! -d "$PROJECT_ROOT/deploy/.ipfs" ]; then
-        echo -e "${YELLOW}Initializing IPFS...${NC}"
-        mkdir -p "$PROJECT_ROOT/deploy/.ipfs"
-        IPFS_PATH="$PROJECT_ROOT/deploy/.ipfs" ipfs init
-        IPFS_PATH="$PROJECT_ROOT/deploy/.ipfs" ipfs config Addresses.API "/ip4/0.0.0.0/tcp/5001"
-        IPFS_PATH="$PROJECT_ROOT/deploy/.ipfs" ipfs config Addresses.Gateway "/ip4/0.0.0.0/tcp/8080"
-        IPFS_PATH="$PROJECT_ROOT/deploy/.ipfs" ipfs config --json API.HTTPHeaders.Access-Control-Allow-Origin '["*"]'
-        IPFS_PATH="$PROJECT_ROOT/deploy/.ipfs" ipfs config --json API.HTTPHeaders.Access-Control-Allow-Methods '["PUT", "POST", "GET"]'
+# Function to check Redis
+check_redis() {
+    echo -e "${GREEN}Checking Redis...${NC}"
+    if ! command -v redis-server &> /dev/null; then
+        echo -e "${RED}Redis is not installed. Please install it first:${NC}"
+        echo -e "${YELLOW}brew install redis${NC}"
+        exit 1
     fi
 }
 
@@ -198,13 +197,31 @@ start_service() {
 echo -e "${GREEN}🚀 Starting Nostr IPFS File Store ($ENVIRONMENT)...${NC}"
 
 check_pm2
-check_configuration
 check_env
 check_ipfs
+check_redis
+check_configuration
 setup_logs
+
+# Start services in the correct order
+echo -e "${GREEN}Starting services...${NC}"
+
+# Start Redis first
+echo -e "${YELLOW}Starting Redis...${NC}"
+pm2 start redis-server --name redis
+
+# Start IPFS daemon
+echo -e "${YELLOW}Starting IPFS daemon...${NC}"
+IPFS_PATH="$PROJECT_ROOT/deploy/.ipfs" pm2 start ipfs --name ipfs-daemon -- daemon
+
+# Wait for IPFS to be ready
+echo -e "${GREEN}Waiting for IPFS to be ready...${NC}"
+sleep 5
+
+# Start the file server
 start_service
 
-echo -e "${GREEN}✨ Service started successfully!${NC}"
+echo -e "${GREEN}✅ All services started successfully!${NC}"
 echo -e "${YELLOW}📊 View process status with: pm2 status${NC}"
 echo -e "${YELLOW}📜 View IPFS logs with: pm2 logs ipfs-daemon${NC}"
 echo -e "${YELLOW}📜 View application logs with: pm2 logs ipfs-file-serve${NC}"
