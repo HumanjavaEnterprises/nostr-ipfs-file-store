@@ -226,6 +226,9 @@ setup_prod_keys() {
 
     # Display key backup warning
     display_key_warning
+
+    # Offer seed phrase conversion
+    offer_seed_phrase "$nsec"
 }
 
 # Function to display key backup warning
@@ -257,6 +260,32 @@ display_key_warning() {
   if [[ "$confirm" != "yes" ]]; then
     echo "Please save your keys securely before continuing."
     exit 1
+  fi
+}
+
+# Function to offer seed phrase conversion
+offer_seed_phrase() {
+  local nsec=$1
+  echo
+  echo -e "${BLUE}Optional: Convert to Seed Phrase${NC}"
+  echo "Your private key can be converted to a 24-word seed phrase,"
+  echo "which may be easier to write down and store offline."
+  echo "This is especially recommended for long-term server deployments."
+  echo
+  echo "Benefits of seed phrases:"
+  echo "- Easier to write down by hand"
+  echo "- Less prone to transcription errors"
+  echo "- Familiar format (similar to crypto wallets)"
+  echo "- Can be split for secure storage"
+  echo
+  read -p "Would you like to convert your key to a seed phrase? (yes/no) " convert_confirm
+  if [[ "$convert_confirm" == "yes" ]]; then
+    echo
+    echo -e "${YELLOW}Converting to seed phrase...${NC}"
+    node scripts/nostr-seed.js --to-seed "$nsec"
+    echo
+    echo -e "${GREEN}✓ Seed phrase generated${NC}"
+    echo "Remember: Store this seed phrase as securely as your private key!"
   fi
 }
 

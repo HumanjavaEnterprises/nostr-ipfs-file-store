@@ -8,6 +8,7 @@ This document outlines how the server's identity is configured and managed, incl
 /scripts
   generate-keys.sh     # Key generation script
   convert-keys.js      # Key format conversion utility
+  nostr-seed.js        # Seed phrase conversion utility
 /.keys                 # Development key storage (not in production)
   nostr_profile.json   # Server's Nostr profile and keys (dev only)
 /config
@@ -51,17 +52,63 @@ SUPABASE_KEY=your-anon-key
 ./scripts/generate-keys.sh --env production
 
 # Keys are displayed once and must be stored securely
-# Profile excludes sensitive data and indicates Supabase storage:
-{
-  "description": "production profile for nostr-ipfs-file-store",
-  "environment": "production",
-  "key_storage": "supabase",
-  "metadata": {
-    "name": "MaiQR IPFS Service",
-    ...
-  }
-}
+# Optional: Convert to seed phrase for backup
+# Copy hex format keys to .env.production
 ```
+
+## Key Formats
+
+The service uses multiple key formats for different purposes:
+
+1. **Hex Format** (Internal)
+   - 64-character hexadecimal strings
+   - Used in `.env` files and internal processing
+   - Example private key: `5ae8f73d...`
+   - Example public key: `7f9e8d2c...`
+
+2. **Nostr Format** (External)
+   - Human-readable encoded strings
+   - Used for sharing and documentation
+   - Private key format: `nsec1...`
+   - Public key format: `npub1...`
+
+3. **Seed Phrase** (Backup)
+   - 24-word mnemonic phrase
+   - Easier to write down and verify
+   - Used for secure offline storage
+   - Example: `word1 word2 ... word24`
+
+## Key Format Conversion
+
+### Converting Between Formats
+
+```bash
+# Convert nsec to seed phrase
+node scripts/nostr-seed.js --to-seed nsec1...
+
+# Convert seed phrase to nsec
+node scripts/nostr-seed.js --to-nsec "word1 word2 ... word24"
+```
+
+## Key Storage Recommendations
+
+### Development
+- Keys stored in `.keys/nostr_profile.json`
+- Includes all formats
+- Suitable for local development only
+
+### Production
+- Keys never stored in files (except `.env`)
+- Manual key management required
+- Use a password manager for backup
+- Consider using seed phrase for offline storage
+
+### Seed Phrase Benefits
+- Easier to write down by hand
+- Less prone to transcription errors
+- Familiar format (like crypto wallets)
+- Can be split for secure storage
+- Recommended for long-term deployments
 
 ## Default Assets
 
@@ -211,34 +258,6 @@ Planned enhancements for server identity:
    - Enhanced monitoring
    - Automated health checks
 
-## Key Formats
-
-The service uses two key formats:
-
-1. **Hex Format** (Internal)
-   - 64-character hexadecimal strings
-   - Used in `.env` files and internal processing
-   - Example private key: `5ae8f73d...`
-   - Example public key: `7f9e8d2c...`
-
-2. **Nostr Format** (External)
-   - Human-readable encoded strings
-   - Used for sharing and documentation
-   - Private key format: `nsec1...`
-   - Public key format: `npub1...`
-
-## Converting Existing Keys
-
-If you have existing Nostr keys in npub/nsec format:
-
-```bash
-# Convert from nsec to hex
-node scripts/convert-keys.js nsec1... [environment]
-
-# Convert from npub to hex
-node scripts/convert-keys.js npub1... [environment]
-```
-
 ## Profile Generation
 
 The `convert-keys.js` script generates appropriate profiles:
@@ -256,7 +275,8 @@ The `convert-keys.js` script generates appropriate profiles:
   "metadata": {
     "name": "MaiQR IPFS Service",
     "about": "IPFS file storage service for MaiQR platform",
-    "nip05": "ipfs@maiqr.app"
+    "nip05": "ipfs@maiqr.app",
+    "website": "https://maiqr.app"
   }
 }
 ```
@@ -270,7 +290,8 @@ The `convert-keys.js` script generates appropriate profiles:
   "metadata": {
     "name": "MaiQR IPFS Service",
     "about": "IPFS file storage service for MaiQR platform",
-    "nip05": "ipfs@maiqr.app"
+    "nip05": "ipfs@maiqr.app",
+    "website": "https://maiqr.app"
   }
 }
 ```

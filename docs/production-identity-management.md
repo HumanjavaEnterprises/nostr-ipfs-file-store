@@ -350,7 +350,7 @@ async function emergencyFallback() {
 2. The script will:
    - Generate a new Nostr keypair
    - Display both hex and Nostr formats (npub/nsec)
-   - **PAUSE** for you to confirm you've securely saved the keys
+   - Offer to convert to a 24-word seed phrase (recommended)
    - Create a production profile JSON (without sensitive keys)
    - Store only the public key and metadata in Supabase
 
@@ -360,24 +360,54 @@ async function emergencyFallback() {
    NOSTR_HEX_PUBLIC_KEY=<64-char-hex>   # Your server's public key in hex format
    ```
 
-### Using Existing Keys
+### Seed Phrase Backup (Recommended)
 
-If you have existing Nostr keys (npub/nsec format) that you want to use:
+For long-term deployments, we recommend using the seed phrase backup option:
 
-1. Use the convert-keys.js script:
-   ```bash
-   node scripts/convert-keys.js nsec1... production
-   # OR
-   node scripts/convert-keys.js npub1... production
-   ```
+1. When generating keys, choose 'yes' when asked about seed phrase conversion
+2. The script will convert your private key to a 24-word seed phrase
+3. Benefits of seed phrases:
+   - Easier to write down by hand
+   - Less prone to transcription errors
+   - Familiar format (similar to crypto wallets)
+   - Can be split for secure storage
 
-2. The script will:
-   - Convert from npub/nsec format to hex
-   - Generate all formats (hex, npub, nsec)
-   - Create a production profile
-   - Display the conversion results
+You can also convert existing keys to seed phrases:
+```bash
+node scripts/nostr-seed.js --to-seed nsec1...
+```
 
-3. Copy the hex format keys to your `.env` file as shown above
+To recover keys from a seed phrase:
+```bash
+node scripts/nostr-seed.js --to-nsec "word1 word2 ... word24"
+```
+
+## What Gets Stored Where
+
+### Stored in Supabase (Public Information):
+- Public key (hex format only)
+- Server metadata (name, about, nip05)
+- Environment information
+- Deployment timestamp
+- Server identifier
+
+### NEVER Stored in Supabase:
+- Private keys (any format)
+- nsec/npub pairs
+- Seed phrases
+- Any sensitive credentials
+
+### Stored in Server .env:
+- Hex format keys only
+- Access restricted to server process
+
+### Must Be Stored by You:
+- Private key (hex format)
+- Private key (nsec format)
+- Seed phrase (if generated)
+- Public key (hex format)
+- Public key (npub format)
+- Secure backup of all formats
 
 ## Environment Variables
 
