@@ -12,7 +12,8 @@ import { metricsRoutes } from './routes/metrics.js';
 import uploadRoutes from './routes/upload.js';
 import healthRoutes from './routes/health';
 import { configureSecurityMiddleware } from './config/security.config.js';
-import { logger } from './services/logger.js';
+import { enhancedLogger as logger } from './services/enhanced-logger.service.js';
+import { requestLogger } from './middleware/request-logger.middleware';
 import { createServer } from 'http';
 import { WebSocketService } from './services/websocket.js';
 import { IPFSService } from './services/ipfs.js';
@@ -58,13 +59,12 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const port = process.env.PORT || 3001;
 
-// Basic middleware
-app.use(helmet());
+// Configure middleware
 app.use(cors());
+app.use(helmet());
 app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
-
-// Configure security middleware
+app.use(express.static(path.join(__dirname, 'public')));
+app.use(requestLogger);  // Add request logging middleware
 configureSecurityMiddleware(app);
 
 // Add security middleware
@@ -144,9 +144,6 @@ try {
 // Initialize ExpirationService
 const expirationService = ExpirationService.getInstance();
 await expirationService.initialize();
-
-// Serve static files from the public directory
-app.use(express.static(path.join(__dirname, 'public')));
 
 // Root route - serves the profile viewer
 app.get('/', (req, res) => {
@@ -421,8 +418,12 @@ app.post('/api/upload', upload.single('file'), async (req, res) => {
 
 // Error handling
 app.use((err: Error, req: express.Request, res: express.Response, next: express.NextFunction) => {
-    logger.logError(err);
-    res.status(500).json({ error: 'Internal server error' });
+  logger.error('Unhandled error', { 
+    error: err.message,
+    stack: err.stack,
+    requestId: (req as any).requestId
+  });
+  res.status(500).json({ error: 'Internal server error' });
 });
 
 app.use(errorHandler);
