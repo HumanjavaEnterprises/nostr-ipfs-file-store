@@ -31,7 +31,7 @@ export const profileRoutes = (ipfsService: IPFSService, nostrService: NostrServi
         return res.status(400).json({ error: 'Missing Nostr authentication' });
       }
 
-      if (!nostrService.validatePubkey(pubkey)) {
+      if (!NostrService.validatePubkey(pubkey)) {
         return res.status(400).json({ error: 'Invalid pubkey' });
       }
 
@@ -73,7 +73,7 @@ export const profileRoutes = (ipfsService: IPFSService, nostrService: NostrServi
         return res.status(400).json({ error: 'Missing Nostr authentication' });
       }
 
-      if (!nostrService.validatePubkey(pubkey)) {
+      if (!NostrService.validatePubkey(pubkey)) {
         return res.status(400).json({ error: 'Invalid pubkey' });
       }
 

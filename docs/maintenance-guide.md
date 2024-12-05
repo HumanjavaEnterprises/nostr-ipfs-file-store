@@ -7,12 +7,47 @@ This guide outlines regular maintenance procedures for the IPFS File Store servi
 ## Daily Tasks
 
 ### 1. Health Checks
+Monitor the service health through the enhanced health endpoints:
+
 ```bash
-# Check service health
-./scripts/check-ipfs.js
+# Check IPFS node health
+curl http://localhost:5001/health/ipfs
+
+# Check peer connections
+curl http://localhost:5001/health/peers
+
+# Check repository status
+curl http://localhost:5001/health/repo
 
 # Review logs for errors
 pm2 logs ipfs-store --lines 100
+```
+
+Health endpoint responses:
+```json
+// /health/ipfs response
+{
+  "status": "healthy",
+  "version": "0.12.0",
+  "repoSize": "1.2GB",
+  "storageMax": "10GB"
+}
+
+// /health/peers response
+{
+  "status": "healthy",
+  "peerCount": 15,
+  "connectedPeers": ["peer1", "peer2", "..."]
+}
+
+// /health/repo response
+{
+  "status": "healthy",
+  "numObjects": 1234,
+  "repoSize": "1.2GB",
+  "storageMax": "10GB",
+  "version": "12"
+}
 ```
 
 ### 2. Backup Verification
@@ -158,6 +193,84 @@ Generate maintenance reports:
 
 # Monthly detailed report
 ./scripts/generate-report.sh monthly
+```
+
+## File Expiration Management
+
+The service now includes automatic file expiration management. Monitor its operation:
+
+```bash
+# Check expiration service logs
+pm2 logs ipfs-store --lines 100 | grep "Expiration"
+
+# View current expiration configuration
+cat .env | grep EXPIRATION
+
+# Manual cleanup (if needed)
+curl -X POST http://localhost:5001/api/maintenance/cleanup
+```
+
+Configuration options in .env:
+```bash
+ENABLE_FILE_EXPIRATION=true
+FILE_EXPIRATION_DAYS=90
+CLEANUP_INTERVAL_HOURS=24
+KEEP_PINNED_FILES=true
+```
+
+## Performance Monitoring
+
+New performance monitoring endpoints provide insights into service operation:
+
+```bash
+# Check upload performance metrics
+curl http://localhost:5001/metrics/uploads
+
+# Check IPFS node performance
+curl http://localhost:5001/metrics/ipfs
+
+# Check memory usage
+curl http://localhost:5001/metrics/memory
+```
+
+## Troubleshooting
+
+### Common Issues
+
+#### 1. IPFS Connection Issues
+```bash
+# Check IPFS daemon status
+curl http://localhost:5001/api/v0/id
+
+# Verify IPFS configuration
+cat .env | grep IPFS_
+
+# Restart IPFS connection
+curl -X POST http://localhost:5001/api/maintenance/reconnect
+```
+
+#### 2. File Upload Failures
+```bash
+# Check upload logs
+pm2 logs ipfs-store --lines 100 | grep "Upload"
+
+# Verify file size limits
+cat .env | grep MAX_FILE_SIZE
+
+# Check IPFS storage space
+curl http://localhost:5001/health/repo
+```
+
+#### 3. Expiration Service Issues
+```bash
+# Check expiration service status
+curl http://localhost:5001/health/expiration
+
+# View expiration logs
+pm2 logs ipfs-store --lines 100 | grep "Expiration"
+
+# Manual cleanup trigger
+curl -X POST http://localhost:5001/api/maintenance/cleanup
 ```
 
 ## Contact Information

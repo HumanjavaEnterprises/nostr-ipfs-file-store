@@ -1,10 +1,11 @@
 [
     {
-        "allowed": [
-            
-        ],
+        "allowed": ["npub12xyl6w6aacmqa3gmmzwrr9m3u0ldx3dwqhczuascswvew9am9q4sfg99cx",
+                    "npub1lgnshv2yzas82jpdnsl4zh6e4220ywattncyuyy828eexs70yv7q2s5qrw",
+                    "npub1r50xwlena8qrlv4lqq86gcvg6tycpk39ne0uajkll853k4d84j6sdqmpn0"
+                    ],
         "banned": [
             
-        ]
+                  ]
     }
 ]

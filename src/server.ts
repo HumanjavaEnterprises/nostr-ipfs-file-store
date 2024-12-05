@@ -11,6 +11,7 @@ import helmet from 'helmet';
 import { metricsRoutes } from './routes/metrics.js';
 import uploadRoutes from './routes/upload.js';
 import healthRoutes from './routes/health.js';
+import keyRoutes from './routes/keys.js';
 import { configureSecurityMiddleware } from './config/security.config.js';
 import { enhancedLogger as logger } from './services/enhanced-logger.service.js';
 import { requestLoggerMiddleware } from './middleware/request-logger.middleware.js';
@@ -155,9 +156,10 @@ app.get('/', (req, res) => {
 });
 
 // API routes
-app.use('/api', metricsRoutes);
-app.use('/api', uploadRoutes);
-app.use('/api', healthRoutes);
+app.use('/api/metrics', metricsRoutes);
+app.use('/api/upload', uploadRoutes);
+app.use('/api/health', healthRoutes);
+app.use('/api/keys', keyRoutes);
 
 // Initialize profile routes with required services
 const { profileRoutes } = await import('./routes/profile.js');

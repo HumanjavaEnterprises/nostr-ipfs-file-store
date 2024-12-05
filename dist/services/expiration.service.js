@@ -60,16 +60,16 @@ export class ExpirationService {
                 try {
                     // Skip if we should keep pinned files and this file is pinned by others
                     if (this.config.keepPinnedFiles) {
-                        const pinInfo = await this.ipfsService.getPinInfo(pin.cid);
+                        const pinInfo = await this.ipfsService.getPinInfo(pin.cid.toString());
                         if (pinInfo.peerCount > 1) {
                             logger.debug(`Skipping ${pin.cid}: pinned by ${pinInfo.peerCount} peers`);
                             continue;
                         }
                     }
                     // Check if file is older than expiration date
-                    const stat = await this.ipfsService.getFileStat(pin.cid);
+                    const stat = await this.ipfsService.getFileStat(pin.cid.toString());
                     if (new Date(stat.mtime) < expirationDate) {
-                        await this.ipfsService.unpinFile(pin.cid);
+                        await this.ipfsService.unpinFile(pin.cid.toString());
                         logger.info(`Unpinned expired file: ${pin.cid}`);
                     }
                 }

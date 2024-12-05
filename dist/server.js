@@ -8,13 +8,17 @@ import cors from 'cors';
 import helmet from 'helmet';
 import { metricsRoutes } from './routes/metrics.js';
 import uploadRoutes from './routes/upload.js';
+import healthRoutes from './routes/health.js';
+import keyRoutes from './routes/keys.js';
 import { configureSecurityMiddleware } from './config/security.config.js';
-import { logger } from './services/logger.js';
+import { enhancedLogger as logger } from './services/enhanced-logger.service.js';
+import { requestLoggerMiddleware } from './middleware/request-logger.middleware.js';
 import { createServer } from 'http';
 import { WebSocketService } from './services/websocket.js';
 import { IPFSService } from './services/ipfs.js';
 import { DefaultAssetsService } from './services/default-assets.js';
 import { ExpirationService } from './services/expiration.service.js';
+import { NostrService } from './services/nostr.js';
 import multer from 'multer';
 // Helper function to convert hex to Uint8Array
 function hexToBytes(hex) {
@@ -48,12 +52,13 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const app = express();
 const port = process.env.PORT || 3001;
-// Basic middleware
-app.use(helmet());
+// Configure middleware
 app.use(cors());
+app.use(helmet());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
-// Configure security middleware
+app.use(express.static(path.join(__dirname, 'public')));
+app.use(requestLoggerMiddleware);
 configureSecurityMiddleware(app);
 // Add security middleware
 app.use((req, res, next) => {
@@ -87,10 +92,12 @@ const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 // Initialize services
 let ipfsService;
 let defaultAssetsService;
+let nostrService;
 try {
     // Initialize IPFS service
     const ipfsInstance = await IPFSService.getInstance();
     ipfsService = ipfsInstance;
+    nostrService = await NostrService.getInstance();
     defaultAssetsService = await DefaultAssetsService.getInstance();
     // Wait for IPFS to be ready
     const isReady = await IPFSService.waitForReady();
@@ -118,15 +125,18 @@ catch (error) {
 // Initialize ExpirationService
 const expirationService = ExpirationService.getInstance();
 await expirationService.initialize();
-// Serve static files from the public directory
-app.use(express.static(path.join(__dirname, 'public')));
 // Root route - serves the profile viewer
 app.get('/', (req, res) => {
     res.sendFile(path.join(__dirname, 'public/index.html'));
 });
 // API routes
-app.use('/api', metricsRoutes);
-app.use('/api', uploadRoutes);
+app.use('/api/metrics', metricsRoutes);
+app.use('/api/upload', uploadRoutes);
+app.use('/api/health', healthRoutes);
+app.use('/api/keys', keyRoutes);
+// Initialize profile routes with required services
+const { profileRoutes } = await import('./routes/profile.js');
+app.use('/api', profileRoutes(ipfsService, nostrService));
 // Status endpoint
 app.get('/api/status', async (req, res) => {
     const ipfs = await IPFSService.getInstance();
@@ -365,7 +375,11 @@ app.post('/api/upload', upload.single('file'), async (req, res) => {
 });
 // Error handling
 app.use((err, req, res, next) => {
-    logger.logError(err);
+    logger.error('Unhandled error', {
+        error: err.message,
+        stack: err.stack,
+        requestId: req.requestId
+    });
     res.status(500).json({ error: 'Internal server error' });
 });
 app.use(errorHandler);

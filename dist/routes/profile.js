@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import multer from 'multer';
+import { NostrService } from '../services/nostr.js';
 const upload = multer({
     limits: {
         fileSize: 5 * 1024 * 1024 // 5MB limit
@@ -15,25 +16,26 @@ export const profileRoutes = (ipfsService, nostrService) => {
             if (!pubkey || !signature) {
                 return res.status(400).json({ error: 'Missing Nostr authentication' });
             }
-            if (!nostrService.validatePubkey(pubkey)) {
+            if (!NostrService.validatePubkey(pubkey)) {
                 return res.status(400).json({ error: 'Invalid pubkey' });
             }
             if (!req.file) {
                 return res.status(400).json({ error: 'No image file provided' });
             }
-            // Upload to IPFS
-            const { cid } = await ipfsService.addFile(req.file.buffer);
+            // Upload image to IPFS
+            const imageBuffer = Buffer.from(req.file.buffer);
+            const result = await ipfsService.uploadFile(imageBuffer);
             // Verify the signature
             const isValid = await nostrService.verifySignature(pubkey, signature, {
                 action: 'upload',
-                cid: cid
+                cid: result.cid
             });
             if (!isValid) {
                 return res.status(401).json({ error: 'Invalid signature' });
             }
             res.json({
-                cid: cid,
-                url: `/ipfs/${cid}`
+                cid: result.cid,
+                url: `/ipfs/${result.cid}`
             });
         }
         catch (error) {
@@ -49,7 +51,7 @@ export const profileRoutes = (ipfsService, nostrService) => {
             if (!pubkey || !signature) {
                 return res.status(400).json({ error: 'Missing Nostr authentication' });
             }
-            if (!nostrService.validatePubkey(pubkey)) {
+            if (!NostrService.validatePubkey(pubkey)) {
                 return res.status(400).json({ error: 'Invalid pubkey' });
             }
             const metadata = req.body;

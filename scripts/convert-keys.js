@@ -26,17 +26,42 @@ const createProfile = (privateKey, publicKey, npub, nsec, environment = 'develop
   };
 };
 
+const convertFromNostrFormat = (key) => {
+  try {
+    if (key.startsWith('nsec')) {
+      const { data: privateKey } = nip19.decode(key);
+      return { type: 'private', hex: privateKey };
+    } else if (key.startsWith('npub')) {
+      const { data: publicKey } = nip19.decode(key);
+      return { type: 'public', hex: publicKey };
+    } else {
+      // Assume it's already hex if not npub/nsec
+      return { type: 'unknown', hex: key };
+    }
+  } catch (error) {
+    console.error('Error decoding Nostr format:', error.message);
+    process.exit(1);
+  }
+};
+
 // Main execution
 const main = async () => {
   const args = process.argv.slice(2);
-  const [privateKey, environment = 'development'] = args;
+  const [keyInput, environment = 'development'] = args;
 
-  if (!privateKey) {
-    console.error('Usage: node convert-keys.js <private_key> [environment]');
+  if (!keyInput) {
+    console.error('Usage: node convert-keys.js <private_key/nsec> [environment]');
+    console.error('Examples:');
+    console.error('  node convert-keys.js nsec1... [environment]  # Convert from nsec');
+    console.error('  node convert-keys.js hex... [environment]    # Convert from hex');
     process.exit(1);
   }
 
   try {
+    // Convert input key if it's in Nostr format
+    const { hex: privateKey } = convertFromNostrFormat(keyInput);
+    
+    // Generate all formats
     const pubkey = getPublicKey(privateKey);
     const npub = nip19.npubEncode(pubkey);
     const nsec = nip19.nsecEncode(privateKey);

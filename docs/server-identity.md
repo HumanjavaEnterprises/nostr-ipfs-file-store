@@ -210,3 +210,69 @@ Planned enhancements for server identity:
    - Dynamic asset updates
    - Enhanced monitoring
    - Automated health checks
+
+## Key Formats
+
+The service uses two key formats:
+
+1. **Hex Format** (Internal)
+   - 64-character hexadecimal strings
+   - Used in `.env` files and internal processing
+   - Example private key: `5ae8f73d...`
+   - Example public key: `7f9e8d2c...`
+
+2. **Nostr Format** (External)
+   - Human-readable encoded strings
+   - Used for sharing and documentation
+   - Private key format: `nsec1...`
+   - Public key format: `npub1...`
+
+## Converting Existing Keys
+
+If you have existing Nostr keys in npub/nsec format:
+
+```bash
+# Convert from nsec to hex
+node scripts/convert-keys.js nsec1... [environment]
+
+# Convert from npub to hex
+node scripts/convert-keys.js npub1... [environment]
+```
+
+## Profile Generation
+
+The `convert-keys.js` script generates appropriate profiles:
+
+### Development Profile
+```json
+{
+  "private_key": "5ae8f73d...",
+  "public_key": "7f9e8d2c...",
+  "npub": "npub1...",
+  "nsec": "nsec1...",
+  "description": "development profile for nostr-ipfs-file-store",
+  "environment": "development",
+  "key_storage": "local",
+  "metadata": {
+    "name": "MaiQR IPFS Service",
+    "about": "IPFS file storage service for MaiQR platform",
+    "nip05": "ipfs@maiqr.app"
+  }
+}
+```
+
+### Production Profile
+```json
+{
+  "description": "production profile for nostr-ipfs-file-store",
+  "environment": "production",
+  "key_storage": "supabase",
+  "metadata": {
+    "name": "MaiQR IPFS Service",
+    "about": "IPFS file storage service for MaiQR platform",
+    "nip05": "ipfs@maiqr.app"
+  }
+}
+```
+
+Note: Production profiles exclude sensitive key information.

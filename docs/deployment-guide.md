@@ -68,7 +68,41 @@ sudo systemctl enable ipfs-store
 sudo systemctl start ipfs-store
 ```
 
-### 3. Deployment Steps
+### 3. Database Setup
+
+#### Supabase Configuration
+
+The application requires specific tables in Supabase. Run the following SQL commands in your Supabase SQL editor:
+
+```sql
+-- Create keys table for managing encrypted keys
+create table public.keys (
+  id uuid default uuid_generate_v4() primary key,
+  pubkey text not null,
+  encrypted_key text not null,
+  key_type text not null,
+  created_at timestamp with time zone default timezone('utc'::text, now()) not null,
+  updated_at timestamp with time zone default timezone('utc'::text, now()) not null,
+  unique(pubkey, key_type)
+);
+
+-- Enable Row Level Security (RLS)
+alter table public.keys enable row level security;
+
+-- Create policy to allow users to only access their own keys
+create policy "Users can only access their own keys"
+  on public.keys
+  for all
+  using (auth.uid()::text = pubkey);
+```
+
+This setup includes:
+- A `keys` table for storing encrypted keys
+- Row Level Security to ensure users can only access their own keys
+- A unique constraint on pubkey and key_type to prevent duplicates
+- Automatic timestamps for created_at and updated_at fields
+
+### 4. Deployment Steps
 
 The deployment process is automated through our deployment script:
 
@@ -84,7 +118,7 @@ This script:
 5. Restarts services
 6. Verifies deployment success
 
-### 4. Health Checks
+### 5. Health Checks
 
 After deployment, verify the service health:
 
@@ -96,7 +130,7 @@ node scripts/check-ipfs.js
 pm2 logs ipfs-store
 ```
 
-### 5. Backup and Recovery
+### 6. Backup and Recovery
 
 Backups are stored in `/opt/backups/ipfs-store/` with the following structure:
 

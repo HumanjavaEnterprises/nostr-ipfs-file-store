@@ -1,65 +1,115 @@
-import { getPublicKey, getEventHash } from 'nostr-tools';
+import { sha256 } from '@noble/hashes/sha256';
+import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
+import { schnorr } from '@noble/curves/secp256k1';
 
 interface NostrEvent {
   kind: number;
-  pubkey: string;
   created_at: number;
-  tags: string[][];
   content: string;
+  tags: string[][];
+  pubkey: string;
   id?: string;
+  sig?: string;
 }
 
-interface ProfileMetadata {
-  picture?: string;
-  [key: string]: any;
+// Create a serialized event for hashing
+function serializeEvent(event: Partial<NostrEvent>) {
+  return JSON.stringify([
+    0,
+    event.pubkey,
+    event.created_at,
+    event.kind,
+    event.tags,
+    event.content
+  ]);
+}
+
+// Generate event hash
+function generateEventHash(event: Partial<NostrEvent>): string {
+  const serialized = serializeEvent(event);
+  const hash = sha256(Buffer.from(serialized));
+  return bytesToHex(hash);
 }
 
 export class NostrService {
-  private static instance: NostrService | null = null;
-  private relays: string[];
+  private static instance: NostrService;
+  private constructor() {}
 
-  private constructor() {
-    this.relays = process.env.NOSTR_RELAYS ? 
-      process.env.NOSTR_RELAYS.split(',') : 
-      ['wss://relay.damus.io', 'wss://relay.nostr.band'];
-  }
-
-  public static async getInstance(): Promise<NostrService> {
+  static getInstance(): NostrService {
     if (!NostrService.instance) {
       NostrService.instance = new NostrService();
     }
     return NostrService.instance;
   }
 
-  async verifySignature(pubkey: string, signature: string, data: any): Promise<boolean> {
+  // Static method to validate a pubkey
+  static validatePubkey(pubkey: string): boolean {
     try {
-      // Create event-like structure
-      const event = {
-        pubkey,
-        created_at: Math.floor(Date.now() / 1000),
+      if (!pubkey) return false;
+      // Check if it's a hex string of correct length (32 bytes = 64 hex chars)
+      if (!/^[0-9a-fA-F]{64}$/.test(pubkey)) return false;
+      return true;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  // Static method to verify a signature
+  static async verifySignature(
+    pubkey: string,
+    signature: string,
+    metadata: object
+  ): Promise<boolean> {
+    try {
+      const signatureData = JSON.stringify(metadata);
+      const event: NostrEvent = {
         kind: 1,
+        created_at: Math.floor(Date.now() / 1000),
         tags: [],
-        content: JSON.stringify(data),
+        content: signatureData,
+        pubkey,
+        sig: signature
       };
 
-      // Get event hash
-      const eventHash = getEventHash(event);
-
-      // Verify the signature matches the pubkey
-      // Note: In a real implementation, you'd want to verify the signature
-      // against the event hash using schnorr verification
-      return true; // Placeholder for now
+      // Generate event hash
+      const id = generateEventHash(event);
+      
+      // Verify signature using schnorr
+      return await schnorr.verify(
+        hexToBytes(signature),
+        hexToBytes(id),
+        hexToBytes(pubkey)
+      );
     } catch (error) {
       console.error('Error verifying signature:', error);
       return false;
     }
   }
 
-  validatePubkey(pubkey: string): boolean {
+  // Instance method to verify a signature
+  async verifySignature(pubkey: string, signature: string, data: any): Promise<boolean> {
     try {
-      // Check if it's a valid public key format
-      return pubkey.length === 64 && /^[0-9a-f]{64}$/.test(pubkey);
+      // Create event-like structure
+      const event: NostrEvent = {
+        kind: 1,
+        created_at: Math.floor(Date.now() / 1000),
+        tags: [],
+        content: JSON.stringify(data),
+        pubkey,
+        sig: signature
+      };
+
+      // Generate event hash
+      const id = generateEventHash(event);
+      
+      // Verify signature using schnorr
+      return await schnorr.verify(
+        hexToBytes(signature),
+        hexToBytes(id),
+        hexToBytes(pubkey)
+      );
     } catch (error) {
+      console.error('Error verifying signature:', error);
       return false;
     }
   }

@@ -306,3 +306,72 @@ async function emergencyFallback() {
    - Advanced metrics collection
    - Predictive failure detection
    - Enhanced audit logging
+
+## Key Generation and Storage
+
+### Initial Key Generation
+
+1. On your production server, run:
+```bash
+./scripts/generate-keys.sh --env production
+```
+
+2. The script will:
+   - Generate a new Nostr keypair
+   - Display both hex and Nostr formats (npub/nsec)
+   - Create a production profile JSON without sensitive keys
+   - Store the public key in Supabase (if configured)
+
+3. Copy the generated hex keys to your production `.env` file:
+   ```bash
+   NOSTR_HEX_PRIVATE_KEY=<64-char-hex>  # Your server's private key in hex format
+   NOSTR_HEX_PUBLIC_KEY=<64-char-hex>   # Your server's public key in hex format
+   ```
+
+### Using Existing Keys
+
+If you have existing Nostr keys (npub/nsec format) that you want to use:
+
+1. Use the convert-keys.js script:
+   ```bash
+   node scripts/convert-keys.js nsec1... production
+   # OR
+   node scripts/convert-keys.js npub1... production
+   ```
+
+2. The script will:
+   - Convert from npub/nsec format to hex
+   - Generate all formats (hex, npub, nsec)
+   - Create a production profile
+   - Display the conversion results
+
+3. Copy the hex format keys to your `.env` file as shown above
+
+## Environment Variables
+
+The following variables must be set in your production environment:
+
+```bash
+# Required Nostr Keys
+NOSTR_HEX_PRIVATE_KEY=  # 64-character hex private key
+NOSTR_HEX_PUBLIC_KEY=   # 64-character hex public key
+
+# Required for key storage
+SUPABASE_URL=           # Your Supabase project URL
+SUPABASE_KEY=           # Your Supabase anon/service key
+
+# Key management mode
+KEY_MANAGEMENT_MODE=production
+```
+
+## Rotating Keys
+
+To rotate keys in production:
+
+1. Generate new keys as described above
+2. Update the `.env` file with new hex keys
+3. Restart the server to load new keys
+4. Update any external services with the new public key
+5. Securely archive the old keys
+
+Remember to update both hex and Nostr format keys in your secure storage.

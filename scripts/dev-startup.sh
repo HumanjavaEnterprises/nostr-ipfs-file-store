@@ -15,6 +15,34 @@ ENV_FILE="$PROJECT_ROOT/.env"
 KEYS_DIR="$PROJECT_ROOT/.keys"
 PROFILE_FILE="$KEYS_DIR/nostr_profile.json"
 
+# Function to check if running with sudo
+check_sudo() {
+    if [ "$EUID" -ne 0 ]; then
+        echo -e "${RED}Please run with sudo privileges for production environment${NC}"
+        exit 1
+    fi
+}
+
+# Function to setup production environment
+setup_production() {
+    check_sudo
+    
+    # Check if credentials exist
+    if [ ! -f "/opt/maiqr/credentials/.env" ]; then
+        echo -e "${YELLOW}No credentials found. Running initial setup...${NC}"
+        if ! ./deploy/scripts/setup-credentials.sh; then
+            echo -e "${RED}Failed to setup credentials${NC}"
+            exit 1
+        fi
+    fi
+    
+    # Load credentials
+    if ! source ./scripts/get-credentials.sh; then
+        echo -e "${RED}Failed to load production credentials${NC}"
+        exit 1
+    fi
+}
+
 # Check if PM2 is installed globally
 if ! command -v pm2 &> /dev/null; then
     echo -e "${YELLOW}Installing PM2 globally...${NC}"
@@ -51,6 +79,11 @@ cd "$PROJECT_ROOT" && npm run build
 
 # Create logs directory if it doesn't exist
 mkdir -p "$PROJECT_ROOT/logs"
+
+# Setup production environment if needed
+if [ "$NODE_ENV" = "production" ]; then
+    setup_production
+fi
 
 # Stop any existing processes
 echo -e "${YELLOW}Stopping existing processes...${NC}"

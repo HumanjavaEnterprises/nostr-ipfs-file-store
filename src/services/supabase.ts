@@ -14,6 +14,16 @@ export interface ProfileRecord {
   updated_at: string;
 }
 
+// Define the Key table types
+export interface KeyRecord {
+  id: string;
+  pubkey: string;
+  encrypted_key: string;
+  key_type: string;
+  created_at: string;
+  updated_at: string;
+}
+
 // Create Supabase client
 const supabase = createClient(
   config.supabase.url,
@@ -103,5 +113,72 @@ export class SupabaseService {
     return () => {
       subscription.unsubscribe();
     };
+  }
+
+  async upsertKey(key: Omit<KeyRecord, 'id' | 'created_at' | 'updated_at'>): Promise<KeyRecord | null> {
+    const { data, error } = await this.client
+      .from('keys')
+      .upsert(
+        {
+          pubkey: key.pubkey,
+          encrypted_key: key.encrypted_key,
+          key_type: key.key_type
+        },
+        { onConflict: 'pubkey,key_type' }
+      )
+      .select()
+      .single();
+
+    if (error) {
+      console.error('Error upserting key:', error);
+      return null;
+    }
+
+    return data;
+  }
+
+  async getKey(pubkey: string, keyType: string): Promise<KeyRecord | null> {
+    const { data, error } = await this.client
+      .from('keys')
+      .select('*')
+      .eq('pubkey', pubkey)
+      .eq('key_type', keyType)
+      .single();
+
+    if (error) {
+      console.error('Error getting key:', error);
+      return null;
+    }
+
+    return data;
+  }
+
+  async deleteKey(pubkey: string, keyType: string): Promise<boolean> {
+    const { error } = await this.client
+      .from('keys')
+      .delete()
+      .eq('pubkey', pubkey)
+      .eq('key_type', keyType);
+
+    if (error) {
+      console.error('Error deleting key:', error);
+      return false;
+    }
+
+    return true;
+  }
+
+  async listKeys(pubkey: string): Promise<KeyRecord[]> {
+    const { data, error } = await this.client
+      .from('keys')
+      .select('*')
+      .eq('pubkey', pubkey);
+
+    if (error) {
+      console.error('Error listing keys:', error);
+      return [];
+    }
+
+    return data || [];
   }
 }
