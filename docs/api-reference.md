@@ -18,6 +18,63 @@ The signature should be created using the following metadata structure:
 }
 ```
 
+## Endpoints
+
+### Health Check
+```http
+GET /health
+```
+Returns the health status of various system components including IPFS node, Redis, and storage quotas.
+
+### File Upload
+```http
+POST /upload
+Content-Type: multipart/form-data
+```
+Upload a file to IPFS with automatic quota checking and validation.
+
+#### Parameters
+- `file`: The file to upload (required)
+- `retention`: Retention period in days (optional, default: 30)
+
+#### Response
+```json
+{
+  "success": true,
+  "cid": "Qm...",
+  "size": 1234,
+  "quotaRemaining": 1000000
+}
+```
+
+### Storage Quota
+```http
+GET /quota
+```
+Get current storage quota usage and limits.
+
+#### Response
+```json
+{
+  "used": 1234567,
+  "limit": 10000000,
+  "remaining": 8765433
+}
+```
+
+### File Status
+```http
+GET /file/:cid
+```
+Get information about a specific file including its pinning status and expiration.
+
+### WebSocket Events
+Connect to `/ws` for real-time updates:
+- File upload progress
+- Quota updates
+- System health status
+- Error notifications
+
 ## Key Management API
 
 The Key Management API allows secure storage and retrieval of encrypted keys. All keys are stored in Supabase with Row Level Security (RLS) ensuring users can only access their own keys.
@@ -90,6 +147,27 @@ Response:
   "message": "Key deleted successfully"
 }
 ```
+
+## Error Handling
+All endpoints follow a standard error response format:
+```json
+{
+  "error": true,
+  "code": "ERROR_CODE",
+  "message": "Human readable message"
+}
+```
+
+## Rate Limiting
+- 100 requests per minute per IP
+- 50 file uploads per hour per user
+- Configurable via environment variables
+
+## Middleware
+- Trusted npubs validation
+- File size and type validation
+- Quota enforcement
+- Error handling
 
 ### Example Usage
 
@@ -212,7 +290,6 @@ async function example() {
     console.error('Error:', error);
   }
 }
-```
 
 ### Security Considerations
 
@@ -225,23 +302,3 @@ async function example() {
 4. **Key Rotation**: Implement regular key rotation practices and maintain an audit trail of key usage.
 
 5. **Error Handling**: Implement proper error handling and avoid exposing sensitive information in error messages.
-
-### Rate Limiting
-
-The API implements rate limiting to prevent abuse:
-- Window: 15 minutes
-- Max Requests: 100 per window
-- Limits are per IP address and per pubkey
-
-### Error Responses
-
-The API may return the following error status codes:
-
-- `400 Bad Request`: Missing or invalid request parameters
-- `401 Unauthorized`: Invalid or missing authentication
-- `403 Forbidden`: Insufficient permissions
-- `404 Not Found`: Requested resource not found
-- `429 Too Many Requests`: Rate limit exceeded
-- `500 Internal Server Error`: Server-side error
-
-Each error response includes a JSON object with an `error` field containing a description of the error.

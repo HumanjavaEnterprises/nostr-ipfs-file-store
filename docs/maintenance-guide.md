@@ -233,6 +233,100 @@ curl http://localhost:5001/metrics/ipfs
 curl http://localhost:5001/metrics/memory
 ```
 
+## System Health Monitoring
+
+### Health Check Endpoint
+The `/health` endpoint provides comprehensive health status of all system components:
+- IPFS node status and peer count
+- Redis connection status
+- Storage quota system
+- File system status
+- Memory usage
+
+### Monitoring Metrics
+Key metrics to monitor:
+- Storage quota usage per user
+- File upload success rate
+- API endpoint response times
+- WebSocket connection count
+- Error rates and types
+- IPFS node peer count
+- Redis cache hit ratio
+
+### Alerts and Notifications
+Configure alerts for:
+- Storage quota approaching limits
+- High error rates
+- System resource usage
+- Service degradation
+- Failed health checks
+
+## Storage Quota Management
+
+### Quota System
+- Default quota: 1GB per user
+- Premium quotas: Configurable per tier
+- Quota usage tracked in Redis
+- Daily usage reports
+
+### Maintenance Tasks
+1. Regular cleanup of expired files
+2. Quota usage audits
+3. Storage optimization
+4. Backup verification
+
+### Performance Optimization
+- Redis cache management
+- IPFS garbage collection
+- Database vacuum
+- Log rotation
+
+## Error Handling and Recovery
+
+### Common Issues
+1. Storage quota exceeded
+2. File validation failures
+3. IPFS node connection issues
+4. Redis connection problems
+
+### Recovery Procedures
+1. Clear Redis cache if quota tracking issues
+2. Restart IPFS node if peer count low
+3. Verify file system permissions
+4. Check log files for errors
+
+## Backup and Recovery
+
+### Backup Schedule
+- Daily: Redis snapshots
+- Weekly: Full system backup
+- Monthly: Configuration backup
+
+### Recovery Testing
+- Regular recovery drills
+- Backup verification
+- System restore testing
+
+## Security Maintenance
+
+### Regular Tasks
+- Update trusted npubs list
+- Review access logs
+- Check rate limiting effectiveness
+- Monitor for abuse
+
+### Security Updates
+- Keep dependencies updated
+- Apply security patches
+- Review security policies
+
+## Documentation Updates
+Keep this documentation updated when:
+- Adding new features
+- Changing configurations
+- Updating procedures
+- Modifying monitoring setup
+
 ## Troubleshooting
 
 ### Common Issues

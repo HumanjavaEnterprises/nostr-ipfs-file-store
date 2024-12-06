@@ -30,6 +30,11 @@ An open-source, decentralized profile storage solution that integrates IPFS with
 - ⚡ Improved file upload performance
 - 🧹 Automatic file expiration management
 - 📊 IPFS node statistics and peer tracking
+- 📈 Storage quota management
+- 🔒 Trusted npubs middleware
+- 🚦 Advanced error handling
+- 📋 File upload validation
+- 🏥 Health check system
 
 ## 🌟 Why Open Source?
 
