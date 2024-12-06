@@ -1,66 +1,65 @@
-import { CID } from 'multiformats/cid';
-interface IPFSConfig {
-    host: string;
-    port: number;
-    apiPath: string;
+interface AddResult {
+    cid: string;
+    size: number;
 }
-interface IPFSPin {
-    cid: CID;
+interface IPFSStats {
+    repoSize: number;
+    storageMax: number;
+    numObjects: number;
+}
+interface PeerInfo {
+    addr: string;
+    peer: string;
+    latency?: string;
+    muxer?: string;
+    streams?: string[];
+}
+interface FileStat {
+    size: number;
+    cumulativeSize: number;
+    mtime: Date;
+}
+interface PinInfo {
     type: string;
+    pinned: boolean;
+    peerCount: number;
 }
+interface PinnedFile {
+    cid: string;
+    name?: string;
+}
+export { PinnedFile };
 export declare class IPFSService {
-    private baseUrl;
-    private ipfs;
-    private pin;
-    private files;
-    private ready;
     private static instance;
+    private client;
+    private pinnedFiles;
+    private baseUrl;
     private constructor();
-    static getInstance(config?: Partial<IPFSConfig>): Promise<IPFSService>;
-    static waitForReady(timeoutMs?: number): Promise<boolean>;
-    private checkConnection;
-    isReady(): boolean;
-    getRepoStats(): Promise<any>;
-    getPeerCount(): Promise<number>;
-    getFileStat(path: string): Promise<{
-        cid: CID;
-        size: number;
-        cumulativeSize: number;
-        type: string;
-        blocks: number;
-        mtime: number;
-    }>;
-    /**
-     * Upload a file to IPFS
-     * @param file Buffer containing the file data
-     * @param options Upload options (filename and pin)
-     * @returns Promise with the CID and size of the uploaded content
-     */
-    uploadFile(file: Buffer, options?: {
-        filename?: string;
-        pin?: boolean;
-    }): Promise<{
-        cid: string;
-        size: number;
-    }>;
-    pinFile(cid: string): Promise<void>;
-    unpinFile(cid: string): Promise<void>;
-    listPins(): Promise<IPFSPin[]>;
-    getPinInfo(cid: string): Promise<{
-        peerCount: number;
-    }>;
-    /**
-     * Add a buffer to IPFS
-     * @param buffer The buffer to add
-     * @returns Promise with the CID of the added content
-     */
-    addBuffer(buffer: Buffer): Promise<{
-        cid: string;
-    }>;
-    /**
-     * Get the public gateway URL for IPFS content
-     * @returns The public gateway URL
-     */
+    static getInstance(): IPFSService;
+    private loadPinnedFiles;
+    addBuffer(buffer: Buffer): Promise<AddResult>;
     getPublicGatewayUrl(): Promise<string>;
+    getPeerCount(): Promise<number>;
+    getStats(): Promise<IPFSStats>;
+    getPeers(): Promise<PeerInfo[]>;
+    uploadFile(file: Buffer, metadata: any): Promise<{
+        cid: string;
+        size: number;
+    }>;
+    pinFile(cid: string, npub: string): Promise<{
+        success: boolean;
+        message: string;
+    }>;
+    unpinFile(cid: string): Promise<{
+        success: boolean;
+        message: string;
+    }>;
+    isPinned(cid: string): Promise<boolean>;
+    listPins(npub?: string): Promise<string[]>;
+    getPinnedFiles(): Promise<PinnedFile[]>;
+    getNodeInfo(): Promise<any>;
+    gc(): Promise<void>;
+    getFileStat(cid: string): Promise<FileStat>;
+    getPinInfo(cid: string): Promise<PinInfo>;
+    isReady(): boolean;
 }
-export {};

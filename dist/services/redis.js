@@ -82,10 +82,16 @@ export class RedisService {
             return false;
         }
     }
-    static async getInstance() {
+    async getMemoryUsage() {
+        if (!this.ready) {
+            throw new Error('Redis client is not ready');
+        }
+        const memoryInfo = await this.client.info('memory');
+        return memoryInfo;
+    }
+    static getInstance() {
         if (!RedisService.instance) {
             RedisService.instance = new RedisService();
-            await RedisService.instance.waitForReady();
         }
         return RedisService.instance;
     }

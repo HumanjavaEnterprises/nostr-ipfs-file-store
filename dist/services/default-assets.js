@@ -2,7 +2,7 @@ import { readFile } from 'fs/promises';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { IPFSService } from './ipfs.js';
-import { logger } from './logger.js';
+import { logger } from '../utils/logger.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 export class DefaultAssetsService {
@@ -28,8 +28,34 @@ export class DefaultAssetsService {
     getDefaultAvatarPath() {
         return this.defaultAvatarPath;
     }
+    async checkExistingPin() {
+        try {
+            const pins = await this.ipfsService.getPinnedFiles();
+            const defaultAvatarPin = pins.find((pin) => pin.name === 'default-avatar');
+            if (defaultAvatarPin?.cid) {
+                // Verify the file is still accessible
+                const isAvailable = await this.ipfsService.getFileStat(defaultAvatarPin.cid);
+                if (isAvailable) {
+                    this.defaultAvatarCID = defaultAvatarPin.cid;
+                    const gateway = await this.ipfsService.getPublicGatewayUrl();
+                    return `${gateway}/ipfs/${defaultAvatarPin.cid}`;
+                }
+            }
+            return null;
+        }
+        catch (error) {
+            logger.error('Error checking existing default avatar pin:', error);
+            return null;
+        }
+    }
     async uploadDefaultAvatarToIPFS() {
         try {
+            // First check if we already have it pinned
+            const existingUrl = await this.checkExistingPin();
+            if (existingUrl) {
+                logger.info(`Default avatar already pinned and available at: ${existingUrl}`);
+                return existingUrl;
+            }
             // Check if IPFS node is available
             const cid = 'QmUNLLsPACCz1vLxQVkXqqLX5R1X345qqfHbsf67hvA3Nn';
             const isAvailable = await this.ipfsService.getFileStat(cid);
@@ -46,7 +72,7 @@ export class DefaultAssetsService {
                 return null;
             }
             // Pin the file to ensure it stays available
-            await this.ipfsService.pinFile(result.cid);
+            await this.ipfsService.pinFile(result.cid, 'default-avatar');
             // Get the gateway URL
             const gateway = await this.ipfsService.getPublicGatewayUrl();
             const ipfsUrl = `${gateway}/ipfs/${result.cid}`;

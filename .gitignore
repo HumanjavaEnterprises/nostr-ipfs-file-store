@@ -29,6 +29,9 @@ Thumbs.db
 logs/
 *.log
 
+# Redis
+dump.rdb
+
 # Keep dist directory for deployment
 # dist/
 # build/

@@ -33,11 +33,11 @@ declare class HealthService {
     private ipfsService;
     private redisService;
     constructor();
+    private initializeServices;
     getStatus(): Promise<HealthStatus>;
-    private checkIPFS;
-    private checkRedis;
-    private checkSystem;
-    private getDiskUsage;
+    private getIPFSStatus;
+    private getRedisStatus;
+    private getSystemStatus;
     private determineOverallStatus;
 }
 export declare const healthService: HealthService;

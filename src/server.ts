@@ -7,6 +7,7 @@ import { logger } from './utils/logger.js';
 import { fileUploadMiddleware } from './middleware/file-upload.js';
 import { errorHandler } from './middleware/error-handler.js';
 import { healthCheck } from './middleware/health-check.js';
+import { DefaultAssetsService } from './services/default-assets.js';
 
 export class AppServer {
   private static instance: AppServer;
@@ -104,11 +105,28 @@ export class AppServer {
     this.app.use(errorHandler);
   }
 
-  start(port: number = 3000): void {
+  private async initialize(): Promise<void> {
+    try {
+      // Initialize default assets
+      const defaultAssets = await DefaultAssetsService.getInstance();
+      const avatarUrl = await defaultAssets.uploadDefaultAvatarToIPFS();
+      if (avatarUrl) {
+        logger.info(`Default avatar available at: ${avatarUrl}`);
+      } else {
+        logger.warn('Failed to upload default avatar to IPFS');
+      }
+    } catch (error) {
+      logger.error('Error during server initialization:', error);
+    }
+  }
+
+  public async start(port: number = 3000): Promise<void> {
+    await this.initialize();
     this.server.listen(port, () => {
       logger.info(`Server started on port ${port}`);
-      this.wsService.initialize(this.server);
     });
+    this.wsService.initialize(this.server);
+    logger.info('WebSocket server initialized');
   }
 
   getHttpServer(): Server {

@@ -32,6 +32,13 @@ interface PinInfo {
   peerCount: number;
 }
 
+interface PinnedFile {
+  cid: string;
+  name?: string;
+}
+
+export { PinnedFile };
+
 export class IPFSService {
   private static instance: IPFSService;
   private client: IPFSHTTPClient;
@@ -206,6 +213,22 @@ export class IPFSService {
       const errorMessage = error instanceof Error ? error.message : String(error);
       logger.error('Error listing pins:', errorMessage);
       throw new Error(`Failed to list pins: ${errorMessage}`);
+    }
+  }
+
+  public async getPinnedFiles(): Promise<PinnedFile[]> {
+    const pinnedFiles: PinnedFile[] = [];
+    try {
+      for await (const pin of this.client.pin.ls()) {
+        const cid = pin.cid.toString();
+        // Try to get the pin name from our local map
+        const name = this.pinnedFiles.get(cid) || undefined;
+        pinnedFiles.push({ cid, name });
+      }
+      return pinnedFiles;
+    } catch (error) {
+      logger.error('Error getting pinned files:', error);
+      return [];
     }
   }
 

@@ -19,7 +19,9 @@
     "dev": "ts-node-esm --experimental-specifier-resolution=node src/server.ts",
     "test": "node --experimental-vm-modules node_modules/jest/bin/jest.js",
     "lint": "eslint . --ext .ts",
-    "format": "prettier --write \"src/**/*.ts\""
+    "format": "prettier --write \"src/**/*.ts\"",
+    "init-assets": "node --experimental-specifier-resolution=node dist/scripts/init-assets.js",
+    "startup": "./startup.sh"
   },
   "keywords": [
     "ipfs",

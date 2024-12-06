@@ -1,23 +1,5 @@
-import { sha256 } from '@noble/hashes/sha256';
-import { bytesToHex, hexToBytes } from '@noble/hashes/utils';
-import { schnorr } from '@noble/curves/secp256k1';
-// Create a serialized event for hashing
-function serializeEvent(event) {
-    return JSON.stringify([
-        0,
-        event.pubkey,
-        event.created_at,
-        event.kind,
-        event.tags,
-        event.content
-    ]);
-}
-// Generate event hash
-function generateEventHash(event) {
-    const serialized = serializeEvent(event);
-    const hash = sha256(Buffer.from(serialized));
-    return bytesToHex(hash);
-}
+import { validateKeyPair, verifySignature as verifyNostrSignature, getEventHash, signEvent as signNostrEvent, getPublicKey } from '@humanjavaenterprises/nostr-crypto-utils';
+import { logger } from '../utils/logger.js';
 export class NostrService {
     static instance;
     constructor() { }
@@ -29,60 +11,56 @@ export class NostrService {
     }
     // Static method to validate a pubkey
     static validatePubkey(pubkey) {
-        try {
-            if (!pubkey)
-                return false;
-            // Check if it's a hex string of correct length (32 bytes = 64 hex chars)
-            if (!/^[0-9a-fA-F]{64}$/.test(pubkey))
-                return false;
-            return true;
-        }
-        catch (error) {
-            return false;
-        }
+        return validateKeyPair(pubkey, '').isValid;
     }
-    // Static method to verify a signature
-    static async verifySignature(pubkey, signature, metadata) {
+    // Static method to verify signature
+    static async verifySignature(pubkey, signature, data) {
         try {
-            const signatureData = JSON.stringify(metadata);
             const event = {
                 kind: 1,
                 created_at: Math.floor(Date.now() / 1000),
-                tags: [],
-                content: signatureData,
-                pubkey,
-                sig: signature
-            };
-            // Generate event hash
-            const id = generateEventHash(event);
-            // Verify signature using schnorr
-            return await schnorr.verify(hexToBytes(signature), hexToBytes(id), hexToBytes(pubkey));
-        }
-        catch (error) {
-            console.error('Error verifying signature:', error);
-            return false;
-        }
-    }
-    // Instance method to verify a signature
-    async verifySignature(pubkey, signature, data) {
-        try {
-            // Create event-like structure
-            const event = {
-                kind: 1,
-                created_at: Math.floor(Date.now() / 1000),
-                tags: [],
                 content: JSON.stringify(data),
-                pubkey,
+                tags: [],
+                pubkey
+            };
+            const signedEvent = {
+                ...event,
+                id: getEventHash(event),
                 sig: signature
             };
-            // Generate event hash
-            const id = generateEventHash(event);
-            // Verify signature using schnorr
-            return await schnorr.verify(hexToBytes(signature), hexToBytes(id), hexToBytes(pubkey));
+            return verifyNostrSignature(signedEvent);
         }
         catch (error) {
-            console.error('Error verifying signature:', error);
+            logger.error('Error verifying signature:', error);
             return false;
+        }
+    }
+    // Instance method to validate a pubkey
+    validatePubkey(pubkey) {
+        return NostrService.validatePubkey(pubkey);
+    }
+    // Create a new event
+    createEvent(kind, content, pubkey, tags = []) {
+        return {
+            kind,
+            created_at: Math.floor(Date.now() / 1000),
+            content,
+            tags,
+            pubkey
+        };
+    }
+    // Sign an event
+    async signEvent(event, privateKey) {
+        try {
+            const signedEvent = await signNostrEvent(event, privateKey);
+            return {
+                ...signedEvent,
+                pubkey: getPublicKey(privateKey)
+            };
+        }
+        catch (error) {
+            logger.error('Error signing event:', error);
+            throw new Error('Failed to sign event');
         }
     }
 }

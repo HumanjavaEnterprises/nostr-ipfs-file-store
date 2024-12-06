@@ -7,6 +7,7 @@ export declare class DefaultAssetsService {
     private initialize;
     static getInstance(): Promise<DefaultAssetsService>;
     getDefaultAvatarPath(): string;
+    private checkExistingPin;
     uploadDefaultAvatarToIPFS(): Promise<string | null>;
     getDefaultAvatarCID(): string | null;
     getDefaultAvatarSource(): Promise<string>;

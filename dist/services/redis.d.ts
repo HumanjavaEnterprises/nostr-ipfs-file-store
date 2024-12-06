@@ -12,5 +12,6 @@ export declare class RedisService {
         [key: string]: string;
     }>;
     ping(): Promise<boolean>;
-    static getInstance(): Promise<RedisService>;
+    getMemoryUsage(): Promise<string>;
+    static getInstance(): RedisService;
 }

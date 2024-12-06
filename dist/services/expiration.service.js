@@ -56,25 +56,25 @@ export class ExpirationService {
             const pins = await this.ipfsService.listPins();
             const expirationDate = new Date();
             expirationDate.setDate(expirationDate.getDate() - this.config.expirationDays);
-            for (const pin of pins) {
+            for (const cid of pins) {
                 try {
                     // Skip if we should keep pinned files and this file is pinned by others
                     if (this.config.keepPinnedFiles) {
-                        const pinInfo = await this.ipfsService.getPinInfo(pin.cid.toString());
+                        const pinInfo = await this.ipfsService.getPinInfo(cid);
                         if (pinInfo.peerCount > 1) {
-                            logger.debug(`Skipping ${pin.cid}: pinned by ${pinInfo.peerCount} peers`);
+                            logger.debug(`Skipping ${cid}: pinned by ${pinInfo.peerCount} peers`);
                             continue;
                         }
                     }
                     // Check if file is older than expiration date
-                    const stat = await this.ipfsService.getFileStat(pin.cid.toString());
+                    const stat = await this.ipfsService.getFileStat(cid);
                     if (new Date(stat.mtime) < expirationDate) {
-                        await this.ipfsService.unpinFile(pin.cid.toString());
-                        logger.info(`Unpinned expired file: ${pin.cid}`);
+                        await this.ipfsService.unpinFile(cid);
+                        logger.info(`Unpinned expired file: ${cid}`);
                     }
                 }
                 catch (error) {
-                    logger.error(`Error processing pin ${pin.cid}:`, error);
+                    logger.error(`Error processing pin ${cid}:`, error);
                 }
             }
             logger.info('Cleanup completed successfully');

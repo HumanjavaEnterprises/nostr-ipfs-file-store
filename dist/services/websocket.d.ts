@@ -1,11 +1,13 @@
+import { Server } from 'http';
 export declare class WebSocketService {
     private static instance;
-    private wss;
-    private clients;
+    private wsServer;
+    private ipfsService;
     private constructor();
     static getInstance(): WebSocketService;
-    initialize(server: any): void;
+    initialize(server: Server): void;
     private handleMessage;
-    broadcast(message: string): void;
-    broadcastToSubscribers(npub: string, message: string): void;
+    private handleStatusCheck;
+    private handleFileUpload;
+    private sendError;
 }
