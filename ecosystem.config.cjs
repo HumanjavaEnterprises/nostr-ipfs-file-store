@@ -1,9 +1,9 @@
 module.exports = {
   apps: [{
     name: 'redis-server',
-    script: 'redis-server',
+    script: '/usr/local/bin/redis-server',
     interpreter: 'none',
-    cwd: '/Users/vergelevans/Library/Mobile Documents/com~apple~CloudDocs/Development/maiqr.app - complete_platform/git-src/nostr-ipfs-file-store',
+    cwd: './',
     time: true,
     log_date_format: 'YYYY-MM-DD HH:mm:ss Z',
     combine_logs: true,
@@ -22,7 +22,7 @@ module.exports = {
     script: 'ipfs',
     args: 'daemon --enable-gc',
     interpreter: 'none',
-    cwd: '/Users/vergelevans/Library/Mobile Documents/com~apple~CloudDocs/Development/maiqr.app - complete_platform/git-src/nostr-ipfs-file-store',
+    cwd: './',
     env: {
       IPFS_PATH: './deploy/.ipfs'
     },
@@ -43,7 +43,7 @@ module.exports = {
     name: 'ipfs-file-serve',
     script: 'npm',
     args: 'start',
-    cwd: '/Users/vergelevans/Library/Mobile Documents/com~apple~CloudDocs/Development/maiqr.app - complete_platform/git-src/nostr-ipfs-file-store',
+    cwd: './',
     instances: 1,
     exec_mode: 'fork',
     watch: ['./dist'],

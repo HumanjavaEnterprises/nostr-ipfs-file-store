@@ -56,7 +56,7 @@ export class DefaultAssetsService {
       }
 
       // Pin the file to ensure it stays available
-      await this.ipfsService.pinFile(result.cid);
+      await this.ipfsService.pinFile(result.cid, 'default-avatar');
 
       // Get the gateway URL
       const gateway = await this.ipfsService.getPublicGatewayUrl();

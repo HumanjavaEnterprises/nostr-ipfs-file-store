@@ -1,13 +1,18 @@
-import { WebSocket, WebSocketServer } from 'ws';
-import { logger } from './logger.js';
-import { ExtendedWebSocket } from '../types/websocket.js';
+import { WebSocket } from 'ws';
+import { logger } from '../utils/logger.js';
+import { ExtendedWebSocket, WSMessage } from '../types/websocket.js';
+import { IPFSService } from './ipfs.js';
+import { NostrWSServer, NostrWSMessage, NostrWSOptions } from '@humanjavaenterprises/nostr-websocket-utils';
+import { Server } from 'http';
 
 export class WebSocketService {
   private static instance: WebSocketService | null = null;
-  private wss: WebSocketServer | null = null;
-  private clients: Set<ExtendedWebSocket> = new Set();
+  private wsServer: NostrWSServer | null = null;
+  private ipfsService: IPFSService;
 
-  private constructor() {}
+  private constructor() {
+    this.ipfsService = IPFSService.getInstance();
+  }
 
   static getInstance(): WebSocketService {
     if (!WebSocketService.instance) {
@@ -16,101 +21,121 @@ export class WebSocketService {
     return WebSocketService.instance;
   }
 
-  initialize(server: any): void {
-    if (this.wss) {
+  initialize(server: Server): void {
+    if (this.wsServer) {
       logger.info('WebSocket server already initialized');
       return;
     }
 
-    this.wss = new WebSocketServer({ server });
-    logger.info('WebSocket server initialized');
-
-    this.wss.on('connection', (ws: WebSocket) => {
-      const extWs = ws as ExtendedWebSocket;
-      logger.info('New WebSocket connection');
-      
-      // Initialize client properties
-      extWs.isAlive = true;
-      extWs.subscriptions = new Set();
-      this.clients.add(extWs);
-
-      // Set up ping-pong
-      extWs.on('pong', () => {
-        extWs.isAlive = true;
-      });
-
-      // Handle messages
-      extWs.on('message', (message: string) => {
-        try {
-          const data = JSON.parse(message.toString());
-          this.handleMessage(extWs, data);
-        } catch (error) {
-          logger.error('Error handling WebSocket message:', error);
+    const options: NostrWSOptions = {
+      heartbeatInterval: 30000,
+      logger,
+      handlers: {
+        message: async (ws: ExtendedWebSocket, message: NostrWSMessage) => {
+          await this.handleMessage(ws, message as unknown as WSMessage);
+        },
+        error: (ws: WebSocket, error: Error) => {
+          logger.error('WebSocket error:', error);
+        },
+        close: (ws: WebSocket) => {
+          logger.info('Client disconnected');
         }
-      });
-
-      // Handle client disconnect
-      extWs.on('close', () => {
-        this.clients.delete(extWs);
-        logger.info('Client disconnected');
-      });
-    });
-
-    // Set up heartbeat
-    const interval = setInterval(() => {
-      if (this.wss) {
-        this.wss.clients.forEach((ws: WebSocket) => {
-          const extWs = ws as ExtendedWebSocket;
-          if (extWs.isAlive === false) {
-            this.clients.delete(extWs);
-            return extWs.terminate();
-          }
-          
-          extWs.isAlive = false;
-          extWs.ping();
-        });
       }
-    }, 30000);
+    };
 
-    this.wss.on('close', () => {
-      clearInterval(interval);
-    });
+    this.wsServer = new NostrWSServer(server, options);
+    logger.info('WebSocket server initialized');
   }
 
-  private handleMessage(ws: ExtendedWebSocket, message: any): void {
-    switch (message.type) {
-      case 'subscribe':
-        if (message.data?.npub) {
-          ws.subscriptions.add(message.data.npub);
-          logger.info(`Client subscribed to ${message.data.npub}`);
-        }
-        break;
-      
-      case 'unsubscribe':
-        if (message.data?.npub) {
-          ws.subscriptions.delete(message.data.npub);
-          logger.info(`Client unsubscribed from ${message.data.npub}`);
-        }
-        break;
-      
-      default:
-        logger.warn('Unknown message type:', message.type);
+  private async handleMessage(ws: ExtendedWebSocket, message: WSMessage): Promise<void> {
+    try {
+      const { type, data } = message;
+
+      switch (type) {
+        case 'upload':
+          await this.handleFileUpload(ws, message);
+          break;
+
+        case 'status':
+          await this.handleStatusCheck(ws, message);
+          break;
+
+        default:
+          this.sendError(ws, 'Invalid message type');
+      }
+    } catch (error) {
+      logger.error('Error handling WebSocket message:', error);
+      this.sendError(ws as ExtendedWebSocket, 'Invalid message format');
     }
   }
 
-  broadcast(message: string): void {
-    this.clients.forEach(client => {
-      if (client.readyState === WebSocket.OPEN) {
-        client.send(message);
+  private async handleStatusCheck(ws: ExtendedWebSocket, message: WSMessage): Promise<void> {
+    if (!message.data?.fileId) {
+      this.sendError(ws, 'Missing fileId');
+      return;
+    }
+
+    const status = ws.uploadStatus?.get(message.data.fileId);
+    ws.send(JSON.stringify({
+      type: 'status',
+      data: {
+        fileId: message.data.fileId,
+        status: status || 'unknown'
       }
-    });
+    }));
   }
 
-  broadcastToSubscribers(npub: string, message: string): void {
-    this.clients.forEach(client => {
-      if (client.readyState === WebSocket.OPEN && client.subscriptions.has(npub)) {
-        client.send(message);
+  private async handleFileUpload(ws: ExtendedWebSocket, message: WSMessage): Promise<void> {
+    if (!message.data?.fileId || !message.data.file) {
+      this.sendError(ws, 'Missing fileId or file data');
+      return;
+    }
+
+    const fileId = message.data.fileId;
+    const file = Buffer.from(message.data.file.toString(), 'base64');
+    const metadata = message.data.metadata || {};
+
+    try {
+      if (!ws.uploadStatus) {
+        ws.uploadStatus = new Map();
       }
-    });
+      ws.uploadStatus.set(fileId, 'uploading');
+      ws.send(JSON.stringify({
+        type: 'upload',
+        data: {
+          fileId,
+          status: 'uploading'
+        }
+      }));
+
+      const result = await this.ipfsService.uploadFile(file, metadata);
+      if (ws.uploadStatus) {
+        ws.uploadStatus.set(fileId, 'completed');
+      }
+      ws.send(JSON.stringify({
+        type: 'upload',
+        data: {
+          fileId,
+          status: 'completed',
+          cid: result.cid,
+          size: result.size
+        }
+      }));
+    } catch (error) {
+      logger.error('Error handling file upload:', error);
+      if (ws.uploadStatus) {
+        ws.uploadStatus.set(fileId, 'failed');
+      }
+      this.sendError(ws, 'Failed to upload file');
+    }
+  }
+
+  private sendError(ws: ExtendedWebSocket, message: string): void {
+    ws.send(JSON.stringify({
+      type: 'error',
+      data: {
+        message
+      }
+    }));
   }
 }

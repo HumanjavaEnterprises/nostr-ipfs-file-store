@@ -1,25 +1,19 @@
-import WebSocket from 'ws';
+import { WebSocket } from 'ws';
 
-export type WebSocketMessageType = 
-  | 'subscribe_profile'
-  | 'unsubscribe_profile'
-  | 'profile_update'
-  | 'error';
-
-export interface WebSocketMessage {
-  type: WebSocketMessageType;
-  npub?: string;
-  profile?: any;
-  error?: string;
+export interface WSMessage {
+  type: 'subscribe' | 'unsubscribe' | 'upload' | 'status' | 'pin' | 'unpin' | 'list_pins';
+  data: {
+    npub?: string;
+    fileId?: string;
+    file?: Buffer;
+    metadata?: any;
+    cid?: string;
+  };
 }
 
-export interface ClientSubscription {
-  npub: string;
-  lastUpdate: number;
-}
+export type UploadStatus = 'uploading' | 'completed' | 'failed' | 'unknown';
 
 export interface ExtendedWebSocket extends WebSocket {
-  subscriptions: Set<string>; // Set of npubs
-  isAlive: boolean;
-  heartbeatInterval?: NodeJS.Timeout;
+  subscriptions?: Set<string>;
+  uploadStatus?: Map<string, UploadStatus>;
 }
