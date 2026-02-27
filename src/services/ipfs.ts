@@ -45,6 +45,16 @@ export class IPFSService {
   private pinnedFiles: Map<string, string> = new Map(); // CID -> npub mapping
   private baseUrl: string;
 
+  /**
+   * Validate CID format to prevent path traversal and injection attacks.
+   * CIDs are alphanumeric base-encoded strings (Base58, Base32, Base36).
+   */
+  private validateCid(cid: string): void {
+    if (!cid || !/^[a-zA-Z0-9]+$/.test(cid)) {
+      throw new Error('Invalid CID format');
+    }
+  }
+
   private constructor() {
     const host = process.env.IPFS_API_HOST || '127.0.0.1';
     const port = process.env.IPFS_API_PORT || '5001';
@@ -160,6 +170,7 @@ export class IPFSService {
   }
 
   async pinFile(cid: string, npub: string): Promise<{ success: boolean; message: string }> {
+    this.validateCid(cid);
     try {
       await this.client.pin.add(cid);
       this.pinnedFiles.set(cid, npub);
@@ -175,6 +186,7 @@ export class IPFSService {
   }
 
   async unpinFile(cid: string): Promise<{ success: boolean; message: string }> {
+    this.validateCid(cid);
     try {
       if (!await this.isPinned(cid)) {
         return {
@@ -197,6 +209,7 @@ export class IPFSService {
   }
 
   async isPinned(cid: string): Promise<boolean> {
+    this.validateCid(cid);
     return this.pinnedFiles.has(cid);
   }
 
@@ -260,6 +273,7 @@ export class IPFSService {
   }
 
   public async getFileStat(cid: string): Promise<FileStat> {
+    this.validateCid(cid);
     try {
       const stat = await this.client.files.stat(`/ipfs/${cid}`);
       return {
@@ -275,6 +289,7 @@ export class IPFSService {
   }
 
   public async getPinInfo(cid: string): Promise<PinInfo> {
+    this.validateCid(cid);
     try {
       const pinInfo = await this.client.pin.ls({ paths: [cid] });
       let peerCount = 0;

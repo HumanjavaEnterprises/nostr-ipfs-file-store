@@ -9,6 +9,26 @@ import {
   RateLimitOptions
 } from './rate-limit.config.js';
 
+// Magic byte signatures for common file types
+const MAGIC_BYTES: Record<string, number[]> = {
+  'image/jpeg': [0xFF, 0xD8, 0xFF],
+  'image/png': [0x89, 0x50, 0x4E, 0x47],
+  'image/gif': [0x47, 0x49, 0x46],
+  'image/webp': [0x52, 0x49, 0x46, 0x46], // RIFF header
+  'application/pdf': [0x25, 0x50, 0x44, 0x46],
+};
+
+/**
+ * Validate that a file buffer's magic bytes match the declared MIME type.
+ * Returns true for MIME types without known signatures (allowlist approach).
+ */
+export function validateMagicBytes(buffer: Buffer, mimeType: string): boolean {
+  const expected = MAGIC_BYTES[mimeType];
+  if (!expected) return true; // allow types we don't have signatures for
+  if (buffer.length < expected.length) return false;
+  return expected.every((byte, i) => buffer[i] === byte);
+}
+
 export const configureSecurityMiddleware = (app: Express): void => {
   // Basic security headers with helmet
   app.use(helmet({
