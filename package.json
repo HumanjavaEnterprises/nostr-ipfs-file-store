@@ -1,0 +1,55 @@
+{
+  "name": "nostr-ipfs-file-store",
+  "version": "2.0.0",
+  "description": "Nostr-authenticated blob storage (Blossom BUD-01/02 + NIP-98) backed by IPFS. A small, portable library built on standard web APIs.",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "sideEffects": false,
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "test": "vitest run",
+    "check": "tsc --noEmit && vitest run",
+    "prepack": "npm run build"
+  },
+  "keywords": [
+    "nostr",
+    "blossom",
+    "ipfs",
+    "kubo",
+    "nip-98",
+    "nip-94",
+    "blob",
+    "storage"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/HumanjavaEnterprises/nostr-ipfs-file-store.git"
+  },
+  "bugs": {
+    "url": "https://github.com/HumanjavaEnterprises/nostr-ipfs-file-store/issues"
+  },
+  "homepage": "https://github.com/HumanjavaEnterprises/nostr-ipfs-file-store#readme",
+  "dependencies": {
+    "nostr-crypto-utils": "^0.9.3"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.4"
+  }
+}
