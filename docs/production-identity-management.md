@@ -1,5 +1,10 @@
 # Production Identity and Credential Management
 
+> **Note (2.0.0):** this page describes routes and settings from earlier designs. The
+> server in 2.0.0 mounts only `POST /upload`, `GET /ipfs/:cid`, `GET /status`, `GET /health`
+> and a WebSocket on the same port. See the README and CHANGELOG.
+
+
 This document outlines how server identities, API keys, and credentials are managed in production environments.
 
 ## ⚠️ CRITICAL SECURITY WARNING ⚠️

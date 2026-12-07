@@ -1,5 +1,10 @@
 # IPFS Node Optimization Guide
 
+> **Note (2.0.0):** this page describes routes and settings from earlier designs. The
+> server in 2.0.0 mounts only `POST /upload`, `GET /ipfs/:cid`, `GET /status`, `GET /health`
+> and a WebSocket on the same port. See the README and CHANGELOG.
+
+
 This guide outlines the optimization strategies for the MaiQR IPFS node, specifically tailored for handling profile images and user content.
 
 ## Table of Contents

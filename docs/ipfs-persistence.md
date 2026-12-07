@@ -1,5 +1,10 @@
 # IPFS Data Persistence Testing
 
+> **Note (2.0.0):** this page describes routes and settings from earlier designs. The
+> server in 2.0.0 mounts only `POST /upload`, `GET /ipfs/:cid`, `GET /status`, `GET /health`
+> and a WebSocket on the same port. See the README and CHANGELOG.
+
+
 ## Overview
 This document outlines the testing performed to verify IPFS data persistence across server restarts and shutdowns. The tests confirm that our implementation properly maintains pinned files and IPFS configuration between service restarts.
 

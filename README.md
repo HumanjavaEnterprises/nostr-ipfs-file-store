@@ -6,7 +6,7 @@
 [![Node version](https://img.shields.io/node/v/nostr-ipfs-file-store)](https://nodejs.org)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg?style=flat-square)](http://makeapullrequest.com)
 
-An open-source, decentralized profile storage solution that integrates IPFS with Nostr for secure, permanent storage of profile data and images. Built by the community, for the community.
+An open-source file store on IPFS, built to hold Nostr profile data and images. Version 2.0.0 serves uploads and retrieval by CID over HTTP and WebSocket; the Nostr-authenticated profile routes are in the source but not mounted yet (see the CHANGELOG's Known gaps).
 
 ## Prerequisites
 
@@ -154,13 +154,9 @@ IPFS_API_PORT=5001
 IPFS_GATEWAY_URL=https://ipfs.io
 PORT=3000
 
-# File Expiration Configuration
-ENABLE_FILE_EXPIRATION=true
-FILE_EXPIRATION_DAYS=90
-CLEANUP_INTERVAL_HOURS=24
-KEEP_PINNED_FILES=true
-
-# See .env.example for complete list
+# Optional
+LOG_LEVEL=info
+NODE_ENV=production
 ```
 
 ### Health Monitoring
@@ -169,37 +165,6 @@ The server answers two status endpoints:
 
 - `GET /health` - service health, including whether the IPFS node is reachable (503 if not)
 - `GET /status` - IPFS node status
-
-### File Management
-
-New file management features:
-
-- Automatic file expiration after configurable period
-- Configurable cleanup intervals
-- Option to preserve pinned files
-- Enhanced upload performance with streaming
-- Improved error handling and logging
-
-## Recent Updates
-
-### IPFS Service Enhancements
-- Added comprehensive health check endpoints
-- Implemented file expiration management
-- Improved file upload performance
-- Added public gateway URL configuration
-- Enhanced error handling and logging
-
-### TypeScript Improvements
-- Fixed type definitions in IPFS service
-- Added proper typing for CID handling
-- Improved code organization and modularity
-- Enhanced type safety across services
-
-### Documentation
-- Updated deployment guide with new configuration options
-- Added health monitoring documentation
-- Improved maintenance guide with new features
-- Updated architecture documentation
 
 ## Installation
 
@@ -254,7 +219,7 @@ server yet.
 
 ## Nostr Integration
 
-This service requires Nostr for authentication and profile management. Users must have:
+The profile routes (not mounted in 2.0.0) are designed around Nostr for authentication and profile management. They expect users to have:
 
 1. A Nostr public key (`npub`) for:
    - Authentication
