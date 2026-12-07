@@ -6,6 +6,7 @@ yarn-error.log*
 
 # Environment
 .env
+
 .env.local
 .env.*.local
 
@@ -38,3 +39,4 @@ dump.rdb
 
 # Local key profiles are never committed (scripts/setup-profile.js makes one)
 .keys/nostr_profile.json
+.env.production

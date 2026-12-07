@@ -4,14 +4,55 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.1.0] - 2026-12-07
+
+### Security
+- Helmet now sets security headers on every response, including a Content Security Policy
+  that still lets the bundled static page and the WebSocket connection work.
+- CORS is limited to the origins in `ALLOWED_ORIGINS`. When it is unset, only the server's own
+  origin is allowed. The WebSocket handshake follows the same rule.
+- HTTP rate limits per client IP (`RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_MAX`,
+  `UPLOAD_RATE_LIMIT_MAX`). Requests over the limit get `429` with a JSON error.
+- WebSocket connections have a message cap (`WS_MAX_MESSAGES_PER_MINUTE`) and a maximum
+  message size sized for a 10 MB file in base64.
+- `GET /ipfs/:cid` validates the CID before touching IPFS and answers `400` for anything else,
+  without echoing the input. Encoded path traversal such as `..%2f..%2fetc` is rejected.
+- Uploads over HTTP and WebSocket are checked by file content (magic bytes), not the declared
+  mimetype. Types outside `ALLOWED_FILE_TYPES` get `415`. The 10 MB limit is unchanged.
+
+### Changed
+- The entry point awaits `start()`. If the port is in use, or listening fails for another
+  reason, the server prints one line and exits with code 1. SIGTERM and SIGINT close the
+  WebSocket and HTTP servers. `AppServer` has a new `stop()` method.
+- The server listens before it uploads the default avatar, so a busy port fails fast.
+- `multiformats` is now a direct dependency (it was already installed through
+  `kubo-rpc-client`) and is used to parse CIDs.
+
+### Removed
+- The duplicate "WebSocket server initialized" log line.
+- `.env.production` is no longer tracked and is in `.gitignore`. It held only placeholder
+  values; `.env.example` is the documented template.
+
+### Added
+- Tests for CID validation, upload type checks over HTTP and WebSocket, CORS, the rate limit,
+  Helmet headers, and a busy port at startup. None need a running IPFS node.
+
+### Known gaps
+- No authentication on uploads. The profile routes and Nostr auth middleware are still not
+  mounted.
+- Rate limits are kept in memory per process and reset on restart.
+- The older, unused hardening files (`src/config/security.config.ts`,
+  `src/config/rate-limit.config.ts`, `src/middleware.ts`, `src/routes/upload.ts`) are still in
+  the source. The server uses `src/security.ts` instead.
+
 ## [2.0.0] - 2026-12-07
 
 This release rebuilds the package so it installs from npm and runs on current Node.js and current dependencies. Version 1.0.1 could not be installed from the registry because it depended on a local folder.
 
 ### Known gaps
 - The server does not yet mount the upload hardening (CID validation, file type checks by
-  content), the profile routes, Helmet or rate limiting, and allows any CORS origin. Run it
-  behind a reverse proxy you control until these are wired in.
+  content), the profile routes, Helmet or rate limiting, and allows any CORS origin. Fixed in
+  2.1.0, except the profile routes.
 - A development key profile was committed in `.keys/nostr_profile.json` in earlier versions.
   It is no longer tracked; treat that key as public and do not use it.
 
@@ -42,4 +83,4 @@ This release rebuilds the package so it installs from npm and runs on current No
 
 - Security patch: CID validation and magic byte file type checks on upload. These were
   added in `src/routes/upload.ts` and `src/config/security.config.ts`, but the server never
-  mounted them, so they were not in effect in 1.0.1 and are still not in effect in 2.0.0.
+  mounted them, so they were not in effect in 1.0.1 or 2.0.0. Equivalent checks are enforced from 2.1.0.

@@ -157,6 +157,9 @@ PORT=3000
 # Optional
 LOG_LEVEL=info
 NODE_ENV=production
+
+# Security (see Security Considerations for defaults)
+ALLOWED_ORIGINS=https://app.example.com
 ```
 
 ### Health Monitoring
@@ -205,17 +208,15 @@ npm run pm2:stop
 
 ## API Endpoints
 
-These are the routes the server mounts in 2.0.0:
+These are the routes the server mounts:
 
 - `POST /upload` - upload a file (multipart field `file`, up to 10 MB); returns its IPFS CID
-- `GET /ipfs/:cid` - fetch content by CID
+- `GET /ipfs/:cid` - returns the gateway URL for a valid CID (400 for anything that is not a CID)
 - `GET /status` - IPFS node status
 - `GET /health` - service health
 - WebSocket on the same port - `upload` and `status` messages
 
-The profile routes and the stricter upload checks (CID validation, file type checks by
-content) are in `src/routes` and `src/config/security.config.ts` but are not mounted by the
-server yet.
+The profile routes in `src/routes` are not mounted by the server yet.
 
 ## Nostr Integration
 
@@ -242,6 +243,41 @@ Keys can be:
 - Custom kinds: Extended profile data
 
 ## Security Considerations
+
+### What the server enforces (2.1.0)
+
+- **Security headers** from Helmet on every response, including a Content Security Policy.
+  The policy allows inline scripts and two CDN hosts because the bundled static page uses
+  them. Tighten it if you serve your own UI.
+- **CORS**: only origins listed in `ALLOWED_ORIGINS` get CORS headers. When it is unset, only
+  the server's own origin is allowed. There is no wildcard. The WebSocket handshake follows
+  the same rule, so a page on another origin cannot open a socket.
+- **Rate limits** per client IP on every HTTP route, with a tighter limit on `/upload`. Over
+  the limit the server answers `429` with a JSON error.
+- **WebSocket limits**: a per connection message cap (the socket is closed when exceeded) and
+  a maximum message size that fits a 10 MB file in base64.
+- **CID validation** on `GET /ipfs/:cid` before IPFS is touched. Invalid input gets `400`
+  and is never echoed back.
+- **Upload type checks by content**: over HTTP and WebSocket the file's first bytes decide its
+  type. The declared mimetype is ignored. Types outside `ALLOWED_FILE_TYPES` get `415`. The
+  10 MB limit still applies.
+- **Startup**: if the port is taken the server prints one line and exits with code 1.
+  SIGTERM and SIGINT close the WebSocket and HTTP servers before exit.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `ALLOWED_ORIGINS` | unset (same origin only) | Comma separated origins allowed by CORS and WebSocket |
+| `ALLOWED_FILE_TYPES` | `image/jpeg,image/png,image/gif,image/webp,application/pdf` | Allowed upload types, detected by content. Only these five can be detected |
+| `RATE_LIMIT_WINDOW_MS` | `60000` | Rate limit window in milliseconds |
+| `RATE_LIMIT_MAX` | `100` | HTTP requests per IP per window, all routes |
+| `UPLOAD_RATE_LIMIT_MAX` | `20` | Uploads per IP per window |
+| `WS_MAX_MESSAGES_PER_MINUTE` | `30` | WebSocket messages per connection per minute |
+| `TRUST_PROXY` | unset | Express `trust proxy` value; set it behind a reverse proxy so limits see the real client IP |
+
+Not yet done: there is no authentication on uploads, and rate limits are kept in memory, so
+they reset on restart and are not shared between processes.
+
+### General advice
 
 - Never share your `nsec` (private key)
 - Always sign events client-side
