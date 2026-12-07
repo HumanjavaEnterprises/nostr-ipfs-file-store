@@ -247,20 +247,34 @@ Keys can be:
 ### What the server enforces (2.1.0)
 
 - **Security headers** from Helmet on every response, including a Content Security Policy.
-  The policy allows inline scripts and two CDN hosts because the bundled static page uses
-  them. Tighten it if you serve your own UI.
+  Trade-off: the policy allows `'unsafe-inline'` scripts, `https://cdn.tailwindcss.com` and
+  the one unpkg file the bundled page loads (`https://unpkg.com/nostr-tools/lib/nostr.bundle.js`),
+  because the bundled static page needs them. That weakens protection against injected
+  scripts on the static page. Tighten the policy in `src/security.ts` if you serve your own UI.
 - **CORS**: only origins listed in `ALLOWED_ORIGINS` get CORS headers. When it is unset, only
   the server's own origin is allowed. There is no wildcard. The WebSocket handshake follows
-  the same rule, so a page on another origin cannot open a socket.
-- **Rate limits** per client IP on every HTTP route, with a tighter limit on `/upload`. Over
-  the limit the server answers `429` with a JSON error.
-- **WebSocket limits**: a per connection message cap (the socket is closed when exceeded) and
-  a maximum message size that fits a 10 MB file in base64.
+  the same rule, so a page on another origin cannot open a socket. Origins are compared after
+  normalising (scheme, lower case host, port, no trailing slash); invalid entries are ignored
+  with a warning at startup. Same origin means the same scheme and `Host` header.
+- **Cross origin writes are refused**: any request other than GET, HEAD or OPTIONS that carries
+  an `Origin` header that is not allowed gets `403` before the body is read, so a page on
+  another site cannot post an upload through a plain form. Requests with no `Origin` (curl,
+  server to server) are still accepted.
+- **Rate limits** per client IP on every HTTP route. Uploads have a tighter limit, and HTTP
+  uploads and WebSocket `upload` messages share one per IP budget. Over the limit HTTP answers
+  `429` with a JSON error and WebSocket sends an error message with `code: 429`.
+- **WebSocket limits**: a per IP and a global cap on open connections (the handshake is refused
+  with 429 or 503), a per connection message cap (the socket is closed with code 1008), and a
+  maximum message size that fits a 10 MB file in base64 (larger messages close with 1009).
 - **CID validation** on `GET /ipfs/:cid` before IPFS is touched. Invalid input gets `400`
   and is never echoed back.
 - **Upload type checks by content**: over HTTP and WebSocket the file's first bytes decide its
-  type. The declared mimetype is ignored. Types outside `ALLOWED_FILE_TYPES` get `415`. The
-  10 MB limit still applies.
+  type. The declared mimetype is ignored. Types outside `ALLOWED_FILE_TYPES` get `415`. Files
+  over 10 MB get `413`. The check reads the file header only, so a polyglot file with a valid
+  header (for example a PNG header followed by other content) passes.
+- `GET /ipfs/:cid` returns JSON metadata only and never serves file content. If you put an IPFS
+  gateway in front of the stored files, make it send `X-Content-Type-Options: nosniff` and a
+  `Content-Disposition` header.
 - **Startup**: if the port is taken the server prints one line and exits with code 1.
   SIGTERM and SIGINT close the WebSocket and HTTP servers before exit.
 
@@ -270,9 +284,16 @@ Keys can be:
 | `ALLOWED_FILE_TYPES` | `image/jpeg,image/png,image/gif,image/webp,application/pdf` | Allowed upload types, detected by content. Only these five can be detected |
 | `RATE_LIMIT_WINDOW_MS` | `60000` | Rate limit window in milliseconds |
 | `RATE_LIMIT_MAX` | `100` | HTTP requests per IP per window, all routes |
-| `UPLOAD_RATE_LIMIT_MAX` | `20` | Uploads per IP per window |
+| `UPLOAD_RATE_LIMIT_MAX` | `20` | Uploads per IP per window, HTTP and WebSocket combined |
 | `WS_MAX_MESSAGES_PER_MINUTE` | `30` | WebSocket messages per connection per minute |
-| `TRUST_PROXY` | unset | Express `trust proxy` value; set it behind a reverse proxy so limits see the real client IP |
+| `WS_MAX_CONNECTIONS_PER_IP` | `5` | Open WebSocket connections per client IP |
+| `WS_MAX_CONNECTIONS` | `200` | Open WebSocket connections in total |
+| `TRUST_PROXY` | unset | Proxies to trust for `X-Forwarded-For` and `X-Forwarded-Proto` (`true`, a hop count, or addresses such as `loopback`). Unset means the headers are ignored |
+
+**Behind a reverse proxy**: set `ALLOWED_ORIGINS` to your public origin(s) and set
+`TRUST_PROXY`. Without `ALLOWED_ORIGINS` the same origin check compares against the `Host`
+header the server receives, which a proxy may rewrite, and without `TRUST_PROXY` every client
+shares the proxy's IP for rate limits and connection caps.
 
 Not yet done: there is no authentication on uploads, and rate limits are kept in memory, so
 they reset on restart and are not shared between processes.

@@ -11,20 +11,32 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   that still lets the bundled static page and the WebSocket connection work.
 - CORS is limited to the origins in `ALLOWED_ORIGINS`. When it is unset, only the server's own
   origin is allowed. The WebSocket handshake follows the same rule.
+- Requests other than GET, HEAD and OPTIONS with an `Origin` that is not allowed get `403`
+  before the body is read. Requests with no `Origin` are still accepted.
+- Allowed origins and request origins are normalised before comparing. Invalid
+  `ALLOWED_ORIGINS` entries are ignored with a warning. The same origin check compares scheme
+  as well as host, using `X-Forwarded-Proto` only when `TRUST_PROXY` is set.
 - HTTP rate limits per client IP (`RATE_LIMIT_WINDOW_MS`, `RATE_LIMIT_MAX`,
-  `UPLOAD_RATE_LIMIT_MAX`). Requests over the limit get `429` with a JSON error.
-- WebSocket connections have a message cap (`WS_MAX_MESSAGES_PER_MINUTE`) and a maximum
-  message size sized for a 10 MB file in base64.
+  `UPLOAD_RATE_LIMIT_MAX`). Requests over the limit get `429` with a JSON error. HTTP uploads
+  and WebSocket uploads share one per IP upload budget.
+- WebSocket connections are capped per IP (`WS_MAX_CONNECTIONS_PER_IP`, default 5) and in
+  total (`WS_MAX_CONNECTIONS`, default 200), have a message cap
+  (`WS_MAX_MESSAGES_PER_MINUTE`), and a maximum message size sized for a 10 MB file in base64.
+- `X-Forwarded-For` and `X-Forwarded-Proto` are trusted only when `TRUST_PROXY` is set, for
+  HTTP and WebSocket alike.
 - `GET /ipfs/:cid` validates the CID before touching IPFS and answers `400` for anything else,
   without echoing the input. Encoded path traversal such as `..%2f..%2fetc` is rejected.
 - Uploads over HTTP and WebSocket are checked by file content (magic bytes), not the declared
   mimetype. Types outside `ALLOWED_FILE_TYPES` get `415`. The 10 MB limit is unchanged.
+- The Content Security Policy pins unpkg to the one file the bundled page loads.
 
 ### Changed
 - The entry point awaits `start()`. If the port is in use, or listening fails for another
   reason, the server prints one line and exits with code 1. SIGTERM and SIGINT close the
   WebSocket and HTTP servers. `AppServer` has a new `stop()` method.
 - The server listens before it uploads the default avatar, so a busy port fails fast.
+- An HTTP upload over 10 MB now gets `413` instead of `400`.
+- `proxy-addr` (already used by Express) is now a direct dependency, for WebSocket client IPs.
 - `multiformats` is now a direct dependency (it was already installed through
   `kubo-rpc-client`) and is used to parse CIDs.
 
@@ -34,10 +46,16 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   values; `.env.example` is the documented template.
 
 ### Added
-- Tests for CID validation, upload type checks over HTTP and WebSocket, CORS, the rate limit,
-  Helmet headers, and a busy port at startup. None need a running IPFS node.
+- Tests for CID validation, upload type checks over HTTP and WebSocket, CORS, cross origin
+  writes, origin normalisation, the shared upload limit, WebSocket connection, message and size
+  caps, the 10 MB boundary, `TRUST_PROXY`, Helmet headers, and a busy port at startup. None need a running IPFS node.
 
 ### Known gaps
+- The type check reads file headers only, so a polyglot file with a valid header passes.
+- The Content Security Policy still allows inline scripts and the Tailwind CDN for the bundled
+  page.
+- `GET /ipfs/:cid` returns metadata only; a gateway serving the content should send `nosniff`
+  and `Content-Disposition` itself.
 - No authentication on uploads. The profile routes and Nostr auth middleware are still not
   mounted.
 - Rate limits are kept in memory per process and reset on restart.
