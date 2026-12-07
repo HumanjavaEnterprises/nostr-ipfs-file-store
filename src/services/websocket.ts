@@ -3,6 +3,7 @@ import { logger } from '../utils/logger.js';
 import { ExtendedWebSocket, WSMessage } from '../types/websocket.js';
 import { IPFSService } from './ipfs.js';
 import { Server } from 'http';
+import { checkFileContent, getAllowedTypes, isOriginAllowed, wsLimits, MAX_FILE_SIZE } from '../security.js';
 
 export class WebSocketService {
   private static instance: WebSocketService | null = null;
@@ -29,7 +30,13 @@ export class WebSocketService {
     }
 
     // Attach to the app's existing HTTP server so HTTP and WebSocket share one port.
-    const wss = new WebSocketServer({ server });
+    const limits = wsLimits();
+    const wss = new WebSocketServer({
+      server,
+      maxPayload: limits.maxPayload,
+      verifyClient: (info: { origin: string; req: { headers: { host?: string } } }) =>
+        isOriginAllowed(info.origin || undefined, info.req.headers.host),
+    });
     this.wsServer = wss;
 
     wss.on('connection', (socket: WebSocket) => {
@@ -37,7 +44,19 @@ export class WebSocketService {
       this.alive.add(ws);
       ws.on('pong', () => this.alive.add(ws));
 
+      let windowStart = Date.now();
+      let count = 0;
       ws.on('message', async (raw: RawData) => {
+        const now = Date.now();
+        if (now - windowStart >= limits.windowMs) {
+          windowStart = now;
+          count = 0;
+        }
+        if (++count > limits.maxMessages) {
+          this.sendError(ws, 'Too many messages');
+          ws.close(1008, 'Rate limit exceeded');
+          return;
+        }
         let message: WSMessage;
         try {
           message = JSON.parse(raw.toString()) as WSMessage;
@@ -74,8 +93,6 @@ export class WebSocketService {
       if (this.heartbeat) clearInterval(this.heartbeat);
       this.heartbeat = null;
     });
-
-    logger.info('WebSocket server initialized');
   }
 
   close(): void {
@@ -130,6 +147,18 @@ export class WebSocketService {
     const fileId = message.data.fileId;
     const file = Buffer.from(message.data.file.toString(), 'base64');
     const metadata = message.data.metadata || {};
+
+    if (file.length > MAX_FILE_SIZE) {
+      this.sendError(ws, 'File too large. Maximum size is 10MB');
+      return;
+    }
+    if (!checkFileContent(file)) {
+      ws.send(JSON.stringify({
+        type: 'error',
+        data: { message: 'Unsupported file type', code: 415, allowed: getAllowedTypes() }
+      }));
+      return;
+    }
 
     try {
       if (!ws.uploadStatus) {

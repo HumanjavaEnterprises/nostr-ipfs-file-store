@@ -11,5 +11,7 @@ export declare class AppServer {
     private setupRoutes;
     private initialize;
     start(port?: number): Promise<void>;
+    /** Close the WebSocket server and the HTTP server. */
+    stop(): Promise<void>;
     getHttpServer(): Server;
 }

@@ -1,5 +1,4 @@
 import express from 'express';
-import cors from 'cors';
 import { Server } from 'http';
 import { realpathSync } from 'fs';
 import { fileURLToPath } from 'url';
@@ -10,6 +9,7 @@ import { fileUploadMiddleware } from './middleware/file-upload.js';
 import { errorHandler } from './middleware/error-handler.js';
 import { healthCheck } from './middleware/health-check.js';
 import { DefaultAssetsService } from './services/default-assets.js';
+import { corsMiddleware, helmetMiddleware, rateLimiters, requireAllowedContent, isValidCid } from './security.js';
 export class AppServer {
     static instance;
     app;
@@ -31,14 +31,21 @@ export class AppServer {
         return AppServer.instance;
     }
     setupMiddleware() {
-        this.app.use(cors());
-        this.app.use(express.json());
+        const limits = rateLimiters();
+        this.app.disable('x-powered-by');
+        if (process.env.TRUST_PROXY)
+            this.app.set('trust proxy', process.env.TRUST_PROXY);
+        this.app.use(helmetMiddleware());
+        this.app.use(corsMiddleware());
+        this.app.use(limits.api);
+        this.app.use('/upload', limits.upload);
+        this.app.use(express.json({ limit: '100kb' }));
         this.app.use(express.static('public'));
         this.app.use(healthCheck);
     }
     setupRoutes() {
         // File upload endpoint
-        this.app.post('/upload', fileUploadMiddleware, async (req, res) => {
+        this.app.post('/upload', fileUploadMiddleware, requireAllowedContent, async (req, res) => {
             try {
                 const file = req.file;
                 if (!file) {
@@ -65,6 +72,9 @@ export class AppServer {
         this.app.get('/ipfs/:cid', async (req, res) => {
             try {
                 const { cid } = req.params;
+                if (!isValidCid(cid)) {
+                    return res.status(400).json({ error: 'Invalid CID' });
+                }
                 const gateway = await this.ipfsService.getPublicGatewayUrl();
                 res.json({
                     cid,
@@ -113,12 +123,23 @@ export class AppServer {
         }
     }
     async start(port = 3000) {
-        await this.initialize();
-        this.server.listen(port, () => {
-            logger.info(`Server started on port ${port}`);
+        await new Promise((resolve, reject) => {
+            const onError = (err) => reject(err);
+            this.server.once('error', onError);
+            this.server.listen(port, () => {
+                this.server.off('error', onError);
+                logger.info(`Server started on port ${port}`);
+                resolve();
+            });
         });
         this.wsService.initialize(this.server);
-        logger.info('WebSocket server initialized');
+        await this.initialize();
+    }
+    /** Close the WebSocket server and the HTTP server. */
+    async stop() {
+        this.wsService.close();
+        this.server.closeAllConnections?.();
+        await new Promise((resolve) => this.server.close(() => resolve()));
     }
     getHttpServer() {
         return this.server;
@@ -138,6 +159,21 @@ function isMainModule() {
 }
 if (isMainModule()) {
     const port = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
-    AppServer.getInstance().start(port);
+    const app = AppServer.getInstance();
+    const shutdown = (signal) => {
+        logger.info(`Received ${signal}, shutting down`);
+        app.stop().then(() => process.exit(0), () => process.exit(1));
+    };
+    process.once('SIGTERM', () => shutdown('SIGTERM'));
+    process.once('SIGINT', () => shutdown('SIGINT'));
+    try {
+        await app.start(port);
+    }
+    catch (err) {
+        const e = err;
+        const reason = e.code === 'EADDRINUSE' ? `port ${port} is already in use` : e.message;
+        console.error(`nostr-ipfs-file-store: could not start server: ${reason}`);
+        process.exit(1);
+    }
 }
 //# sourceMappingURL=server.js.map

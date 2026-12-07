@@ -1,0 +1,46 @@
+import { describe, it, expect } from 'vitest';
+import { spawn, ChildProcess } from 'child_process';
+import { createServer } from 'net';
+import { existsSync } from 'fs';
+
+const entry = new URL('../dist/server.js', import.meta.url).pathname;
+
+async function freePort(): Promise<number> {
+  const s = createServer();
+  await new Promise<void>((r) => s.listen(0, () => r()));
+  const port = (s.address() as { port: number }).port;
+  await new Promise((r) => s.close(r));
+  return port;
+}
+
+function run(port: number): { child: ChildProcess; out: () => string; err: () => string } {
+  const child = spawn(process.execPath, [entry], {
+    env: { ...process.env, PORT: String(port), IPFS_API_PORT: '1', NODE_ENV: 'test' },
+  });
+  let out = '';
+  let err = '';
+  child.stdout!.on('data', (d) => (out += d));
+  child.stderr!.on('data', (d) => (err += d));
+  return { child, out: () => out, err: () => err };
+}
+
+describe.skipIf(!existsSync(entry))('startup (built server)', () => {
+  it('second server on the same port exits 1 with one clear line; first stops on SIGTERM', async () => {
+    const port = await freePort();
+    const first = run(port);
+    const deadline = Date.now() + 10000;
+    while (!first.out().includes('Server started') && Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 50));
+    }
+    expect(first.out()).toContain('Server started');
+
+    const second = run(port);
+    const code = await new Promise<number | null>((r) => second.child.on('exit', r));
+    expect(code).toBe(1);
+    expect(second.err().trim()).toBe(`nostr-ipfs-file-store: could not start server: port ${port} is already in use`);
+
+    first.child.kill('SIGTERM');
+    const firstCode = await new Promise<number | null>((r) => first.child.on('exit', r));
+    expect(firstCode).toBe(0);
+  }, 20000);
+});
