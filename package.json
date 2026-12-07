@@ -71,7 +71,8 @@
     "README.md",
     "CHANGELOG.md",
     "LICENSE",
-    "config/assets"
+    "config/assets",
+    "SECURITY.md"
   ],
   "repository": {
     "type": "git",
