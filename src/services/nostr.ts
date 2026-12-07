@@ -1,11 +1,11 @@
 import { NostrEvent, Event } from '../types/nostr.js';
-import { 
-  validateKeyPair,
-  verifySignature as verifyNostrSignature, 
-  getEventHash,
+import {
+  isPublicKeyHex,
+  verifySignature as verifyNostrSignature,
+  calculateEventId,
   signEvent as signNostrEvent,
-  getPublicKey
-} from '@humanjavaenterprises/nostr-crypto-utils';
+  getPublicKeySync
+} from 'nostr-crypto-utils';
 import { logger } from '../utils/logger.js';
 
 export class NostrService {
@@ -22,7 +22,7 @@ export class NostrService {
 
   // Static method to validate a pubkey
   static validatePubkey(pubkey: string): boolean {
-    return validateKeyPair(pubkey, '').isValid;
+    return typeof pubkey === 'string' && isPublicKeyHex(pubkey);
   }
 
   // Static method to verify signature
@@ -38,11 +38,11 @@ export class NostrService {
 
       const signedEvent: Event = {
         ...event,
-        id: getEventHash(event),
+        id: await calculateEventId(event),
         sig: signature
       };
 
-      return verifyNostrSignature(signedEvent);
+      return await verifyNostrSignature(signedEvent);
     } catch (error) {
       logger.error('Error verifying signature:', error);
       return false;
@@ -73,10 +73,11 @@ export class NostrService {
   // Sign an event
   async signEvent(event: NostrEvent, privateKey: string): Promise<Event> {
     try {
-      const signedEvent = await signNostrEvent(event, privateKey);
+      const pubkey = getPublicKeySync(privateKey);
+      const signedEvent = await signNostrEvent({ ...event, pubkey }, privateKey);
       return {
         ...signedEvent,
-        pubkey: getPublicKey(privateKey)
+        pubkey
       };
     } catch (error) {
       logger.error('Error signing event:', error);

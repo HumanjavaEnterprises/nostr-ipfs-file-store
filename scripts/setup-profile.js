@@ -1,4 +1,4 @@
-import { getPublicKey } from 'nostr-tools';
+import { getPublicKeySync as getPublicKey } from 'nostr-crypto-utils';
 import fs from 'fs';
 import path from 'path';
 

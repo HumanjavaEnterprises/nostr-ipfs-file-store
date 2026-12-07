@@ -1,4 +1,4 @@
-import { create, IPFSHTTPClient } from 'ipfs-http-client';
+import { create, KuboRPCClient } from 'kubo-rpc-client';
 import { logger } from '../utils/logger.js';
 
 interface AddResult {
@@ -41,7 +41,7 @@ export { PinnedFile };
 
 export class IPFSService {
   private static instance: IPFSService;
-  private client: IPFSHTTPClient;
+  private client: KuboRPCClient;
   private pinnedFiles: Map<string, string> = new Map(); // CID -> npub mapping
   private baseUrl: string;
 
@@ -277,9 +277,9 @@ export class IPFSService {
     try {
       const stat = await this.client.files.stat(`/ipfs/${cid}`);
       return {
-        size: stat.size,
-        cumulativeSize: stat.cumulativeSize,
-        mtime: new Date(stat.mtime?.secs ? stat.mtime.secs * 1000 : Date.now())
+        size: Number(stat.size),
+        cumulativeSize: Number(stat.cumulativeSize),
+        mtime: new Date(stat.mtime?.secs ? Number(stat.mtime.secs) * 1000 : Date.now())
       };
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : String(error);

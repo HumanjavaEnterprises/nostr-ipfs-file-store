@@ -1,4 +1,4 @@
-import { getPublicKey, nip19 } from 'nostr-tools';
+import { getPublicKeySync as getPublicKey, nip19 } from 'nostr-crypto-utils';
 
 const createProfile = (privateKey, publicKey, npub, nsec, environment = 'development') => {
   const isProduction = environment === 'production';

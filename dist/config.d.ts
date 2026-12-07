@@ -1,8 +1,8 @@
 export declare const config: {
     port: number;
     ipfs: {
-        port: number;
         host: string;
+        port: number;
         protocol: string;
         gateway: string;
     };

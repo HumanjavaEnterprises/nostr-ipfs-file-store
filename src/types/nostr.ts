@@ -1,5 +1,3 @@
-import type { SignedNostrEvent } from '@humanjavaenterprises/nostr-crypto-utils/dist/types';
-
 export interface NostrEvent {
   kind: number;
   created_at: number;

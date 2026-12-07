@@ -59,7 +59,7 @@ router.post('/', verifyNostrAuth, async (req, res) => {
 // Get a specific key
 router.get('/:keyType', verifyNostrAuth, async (req, res) => {
     try {
-        const { keyType } = req.params;
+        const keyType = String(req.params.keyType);
         const pubkey = req.nostrPubkey;
         if (!pubkey) {
             return res.status(401).json({ error: 'Authentication required' });
@@ -93,7 +93,7 @@ router.get('/', verifyNostrAuth, async (req, res) => {
 // Delete a key
 router.delete('/:keyType', verifyNostrAuth, async (req, res) => {
     try {
-        const { keyType } = req.params;
+        const keyType = String(req.params.keyType);
         const pubkey = req.nostrPubkey;
         if (!pubkey) {
             return res.status(401).json({ error: 'Authentication required' });

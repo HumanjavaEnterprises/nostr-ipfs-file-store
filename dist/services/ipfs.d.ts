@@ -34,6 +34,11 @@ export declare class IPFSService {
     private client;
     private pinnedFiles;
     private baseUrl;
+    /**
+     * Validate CID format to prevent path traversal and injection attacks.
+     * CIDs are alphanumeric base-encoded strings (Base58, Base32, Base36).
+     */
+    private validateCid;
     private constructor();
     static getInstance(): IPFSService;
     private loadPinnedFiles;

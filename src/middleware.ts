@@ -19,7 +19,7 @@ export const validateUpdateRequest = async (req: Request, res: Response, next: N
     next();
   } catch (error) {
     if (error instanceof z.ZodError) {
-      res.status(400).json({ error: error.errors });
+      res.status(400).json({ error: error.issues });
     } else {
       next(error);
     }

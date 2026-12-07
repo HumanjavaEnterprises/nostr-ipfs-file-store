@@ -83,7 +83,7 @@ router.post('/', verifyNostrAuth, async (req: Request, res: Response) => {
 // Get a specific key
 router.get('/:keyType', verifyNostrAuth, async (req: Request, res: Response) => {
   try {
-    const { keyType } = req.params;
+    const keyType = String(req.params.keyType);
     const pubkey = req.nostrPubkey;
 
     if (!pubkey) {
@@ -122,7 +122,7 @@ router.get('/', verifyNostrAuth, async (req: Request, res: Response) => {
 // Delete a key
 router.delete('/:keyType', verifyNostrAuth, async (req: Request, res: Response) => {
   try {
-    const { keyType } = req.params;
+    const keyType = String(req.params.keyType);
     const pubkey = req.nostrPubkey;
 
     if (!pubkey) {

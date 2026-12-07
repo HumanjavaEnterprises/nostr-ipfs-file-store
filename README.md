@@ -10,9 +10,9 @@ An open-source, decentralized profile storage solution that integrates IPFS with
 
 ## Prerequisites
 
-- Node.js v16 or higher
-- IPFS daemon (optional, will run embedded node)
-- Redis server (required for caching and session management)
+- Node.js 20 or higher
+- A running IPFS (Kubo) daemon with its RPC API reachable (default `127.0.0.1:5001`, set with `IPFS_API_HOST` and `IPFS_API_PORT`)
+- Redis server (optional; only the Redis-backed helpers use it, the core upload server starts without it)
 - Nostr key pair (required)
   - `npub` (public key) for authentication
   - `nsec` (private key) for signing updates
@@ -68,9 +68,34 @@ npm install
 cp .env.example .env
 # Edit .env with your settings
 
-# Start the service
+# Build and start the service
+npm run build
 npm start
 ```
+
+### Install from npm
+
+Version 2.0.0 is the first release that installs cleanly from the npm registry.
+
+```bash
+npm install nostr-ipfs-file-store
+```
+
+Run the bundled server directly:
+
+```bash
+IPFS_API_PORT=5001 PORT=3000 node node_modules/nostr-ipfs-file-store/dist/server.js
+```
+
+Or start it from your own code (ES modules only):
+
+```js
+import { AppServer } from 'nostr-ipfs-file-store';
+
+await AppServer.getInstance().start(3000);
+```
+
+Importing the package does not start a server; it only starts when you call `start()` or run `dist/server.js` directly. HTTP and WebSocket traffic share the same port.
 
 ## 🔧 Development vs Production
 

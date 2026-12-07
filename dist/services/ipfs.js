@@ -1,10 +1,19 @@
-import { create } from 'ipfs-http-client';
+import { create } from 'kubo-rpc-client';
 import { logger } from '../utils/logger.js';
 export class IPFSService {
     static instance;
     client;
     pinnedFiles = new Map(); // CID -> npub mapping
     baseUrl;
+    /**
+     * Validate CID format to prevent path traversal and injection attacks.
+     * CIDs are alphanumeric base-encoded strings (Base58, Base32, Base36).
+     */
+    validateCid(cid) {
+        if (!cid || !/^[a-zA-Z0-9]+$/.test(cid)) {
+            throw new Error('Invalid CID format');
+        }
+    }
     constructor() {
         const host = process.env.IPFS_API_HOST || '127.0.0.1';
         const port = process.env.IPFS_API_PORT || '5001';
@@ -112,6 +121,7 @@ export class IPFSService {
         }
     }
     async pinFile(cid, npub) {
+        this.validateCid(cid);
         try {
             await this.client.pin.add(cid);
             this.pinnedFiles.set(cid, npub);
@@ -127,6 +137,7 @@ export class IPFSService {
         }
     }
     async unpinFile(cid) {
+        this.validateCid(cid);
         try {
             if (!await this.isPinned(cid)) {
                 return {
@@ -148,6 +159,7 @@ export class IPFSService {
         }
     }
     async isPinned(cid) {
+        this.validateCid(cid);
         return this.pinnedFiles.has(cid);
     }
     async listPins(npub) {
@@ -209,12 +221,13 @@ export class IPFSService {
         }
     }
     async getFileStat(cid) {
+        this.validateCid(cid);
         try {
             const stat = await this.client.files.stat(`/ipfs/${cid}`);
             return {
-                size: stat.size,
-                cumulativeSize: stat.cumulativeSize,
-                mtime: new Date(stat.mtime?.secs ? stat.mtime.secs * 1000 : Date.now())
+                size: Number(stat.size),
+                cumulativeSize: Number(stat.cumulativeSize),
+                mtime: new Date(stat.mtime?.secs ? Number(stat.mtime.secs) * 1000 : Date.now())
             };
         }
         catch (error) {
@@ -224,6 +237,7 @@ export class IPFSService {
         }
     }
     async getPinInfo(cid) {
+        this.validateCid(cid);
         try {
             const pinInfo = await this.client.pin.ls({ paths: [cid] });
             let peerCount = 0;

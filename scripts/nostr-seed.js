@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import bip39 from 'bip39';
-import { nip19 } from 'nostr-tools';
+import { nip19 } from 'nostr-crypto-utils';
 
 const USAGE = `
 Nostr Key <-> Seed Phrase Converter

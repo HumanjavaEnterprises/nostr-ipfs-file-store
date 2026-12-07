@@ -2,6 +2,7 @@ import { Router } from 'express';
 import multer from 'multer';
 import { AuthMiddleware } from '../middleware/auth.middleware.js';
 import { FileValidationMiddleware } from '../middleware/file-validation.middleware.js';
+import { validateMagicBytes } from '../config/security.config.js';
 import { IPFSService } from '../services/ipfs.js';
 const router = Router();
 const authMiddleware = AuthMiddleware.getInstance();
@@ -17,6 +18,12 @@ router.post('/upload', (req, res, next) => authMiddleware.authorize(req, res, ne
         if (req.file.size > sizeLimit) {
             return res.status(400).json({
                 error: `File size exceeds limit for ${req.file.mimetype}. Maximum size: ${sizeLimit} bytes`
+            });
+        }
+        // Validate magic bytes match the declared MIME type
+        if (!validateMagicBytes(req.file.buffer, req.file.mimetype)) {
+            return res.status(415).json({
+                error: `File content does not match declared type ${req.file.mimetype}`
             });
         }
         const ipfsService = await IPFSService.getInstance();

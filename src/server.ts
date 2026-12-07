@@ -1,6 +1,8 @@
 import express from 'express';
 import cors from 'cors';
 import { Server } from 'http';
+import { realpathSync } from 'fs';
+import { fileURLToPath } from 'url';
 import { WebSocketService } from './services/websocket.js';
 import { IPFSService } from './services/ipfs.js';
 import { logger } from './utils/logger.js';
@@ -134,8 +136,18 @@ export class AppServer {
   }
 }
 
-// Start the server if this is the main module
-if (import.meta.url === new URL(import.meta.url).href) {
+// Start the server only when this file is run directly (node dist/server.js),
+// not when it is imported as a module.
+function isMainModule(): boolean {
+  if (!process.argv[1]) return false;
+  try {
+    return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+  } catch {
+    return false;
+  }
+}
+
+if (isMainModule()) {
   const port = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
   AppServer.getInstance().start(port);
 }

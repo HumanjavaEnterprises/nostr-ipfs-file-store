@@ -1,13 +1,14 @@
-import { WebSocket } from 'ws';
+import { WebSocketServer, WebSocket, RawData } from 'ws';
 import { logger } from '../utils/logger.js';
 import { ExtendedWebSocket, WSMessage } from '../types/websocket.js';
 import { IPFSService } from './ipfs.js';
-import { NostrWSServer, NostrWSMessage, NostrWSOptions } from '@humanjavaenterprises/nostr-websocket-utils';
 import { Server } from 'http';
 
 export class WebSocketService {
   private static instance: WebSocketService | null = null;
-  private wsServer: NostrWSServer | null = null;
+  private wsServer: WebSocketServer | null = null;
+  private heartbeat: NodeJS.Timeout | null = null;
+  private alive = new WeakSet<WebSocket>();
   private ipfsService: IPFSService;
 
   private constructor() {
@@ -27,24 +28,59 @@ export class WebSocketService {
       return;
     }
 
-    const options: NostrWSOptions = {
-      heartbeatInterval: 30000,
-      logger,
-      handlers: {
-        message: async (ws: ExtendedWebSocket, message: NostrWSMessage) => {
-          await this.handleMessage(ws, message as unknown as WSMessage);
-        },
-        error: (ws: WebSocket, error: Error) => {
-          logger.error('WebSocket error:', error);
-        },
-        close: (ws: WebSocket) => {
-          logger.info('Client disconnected');
-        }
-      }
-    };
+    // Attach to the app's existing HTTP server so HTTP and WebSocket share one port.
+    const wss = new WebSocketServer({ server });
+    this.wsServer = wss;
 
-    this.wsServer = new NostrWSServer(server, options);
+    wss.on('connection', (socket: WebSocket) => {
+      const ws = socket as ExtendedWebSocket;
+      this.alive.add(ws);
+      ws.on('pong', () => this.alive.add(ws));
+
+      ws.on('message', async (raw: RawData) => {
+        let message: WSMessage;
+        try {
+          message = JSON.parse(raw.toString()) as WSMessage;
+        } catch {
+          this.sendError(ws, 'Invalid message format');
+          return;
+        }
+        await this.handleMessage(ws, message);
+      });
+
+      ws.on('error', (error: Error) => {
+        logger.error('WebSocket error:', error);
+      });
+
+      ws.on('close', () => {
+        logger.info('Client disconnected');
+      });
+    });
+
+    // Heartbeat every 30s: terminate clients that did not answer the last ping.
+    this.heartbeat = setInterval(() => {
+      for (const client of wss.clients) {
+        if (!this.alive.has(client)) {
+          client.terminate();
+          continue;
+        }
+        this.alive.delete(client);
+        client.ping();
+      }
+    }, 30000);
+    this.heartbeat.unref();
+
+    wss.on('close', () => {
+      if (this.heartbeat) clearInterval(this.heartbeat);
+      this.heartbeat = null;
+    });
+
     logger.info('WebSocket server initialized');
+  }
+
+  close(): void {
+    this.wsServer?.close();
+    this.wsServer = null;
   }
 
   private async handleMessage(ws: ExtendedWebSocket, message: WSMessage): Promise<void> {

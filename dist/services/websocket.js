@@ -1,9 +1,11 @@
+import { WebSocketServer } from 'ws';
 import { logger } from '../utils/logger.js';
 import { IPFSService } from './ipfs.js';
-import { NostrWSServer } from '@humanjavaenterprises/nostr-websocket-utils';
 export class WebSocketService {
     static instance = null;
     wsServer = null;
+    heartbeat = null;
+    alive = new WeakSet();
     ipfsService;
     constructor() {
         this.ipfsService = IPFSService.getInstance();
@@ -19,23 +21,53 @@ export class WebSocketService {
             logger.info('WebSocket server already initialized');
             return;
         }
-        const options = {
-            heartbeatInterval: 30000,
-            logger,
-            handlers: {
-                message: async (ws, message) => {
-                    await this.handleMessage(ws, message);
-                },
-                error: (ws, error) => {
-                    logger.error('WebSocket error:', error);
-                },
-                close: (ws) => {
-                    logger.info('Client disconnected');
+        // Attach to the app's existing HTTP server so HTTP and WebSocket share one port.
+        const wss = new WebSocketServer({ server });
+        this.wsServer = wss;
+        wss.on('connection', (socket) => {
+            const ws = socket;
+            this.alive.add(ws);
+            ws.on('pong', () => this.alive.add(ws));
+            ws.on('message', async (raw) => {
+                let message;
+                try {
+                    message = JSON.parse(raw.toString());
                 }
+                catch {
+                    this.sendError(ws, 'Invalid message format');
+                    return;
+                }
+                await this.handleMessage(ws, message);
+            });
+            ws.on('error', (error) => {
+                logger.error('WebSocket error:', error);
+            });
+            ws.on('close', () => {
+                logger.info('Client disconnected');
+            });
+        });
+        // Heartbeat every 30s: terminate clients that did not answer the last ping.
+        this.heartbeat = setInterval(() => {
+            for (const client of wss.clients) {
+                if (!this.alive.has(client)) {
+                    client.terminate();
+                    continue;
+                }
+                this.alive.delete(client);
+                client.ping();
             }
-        };
-        this.wsServer = new NostrWSServer(server, options);
+        }, 30000);
+        this.heartbeat.unref();
+        wss.on('close', () => {
+            if (this.heartbeat)
+                clearInterval(this.heartbeat);
+            this.heartbeat = null;
+        });
         logger.info('WebSocket server initialized');
+    }
+    close() {
+        this.wsServer?.close();
+        this.wsServer = null;
     }
     async handleMessage(ws, message) {
         try {
