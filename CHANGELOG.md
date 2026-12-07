@@ -8,6 +8,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 This release rebuilds the package so it installs from npm and runs on current Node.js and current dependencies. Version 1.0.1 could not be installed from the registry because it depended on a local folder.
 
+### Known gaps
+- The server does not yet mount the upload hardening (CID validation, file type checks by
+  content), the profile routes, Helmet or rate limiting, and allows any CORS origin. Run it
+  behind a reverse proxy you control until these are wired in.
+- A development key profile was committed in `.keys/nostr_profile.json` in earlier versions.
+  It is no longer tracked; treat that key as public and do not use it.
+
 ### Changed
 - Every dependency moved to its current major version, including Express 5, Multer 2, Helmet 8, express-rate-limit 8, Zod 4, ioredis 6, winston-daily-rotate-file 5 and uuid 14.
 - Nostr signing, verification, event hashing and public key checks now use the current `nostr-crypto-utils` (0.9.x) instead of the old scoped 0.1.x build.
@@ -33,4 +40,6 @@ This release rebuilds the package so it installs from npm and runs on current No
 
 ## [1.0.1]
 
-- Security patch: CID validation and magic byte file type checks on upload.
+- Security patch: CID validation and magic byte file type checks on upload. These were
+  added in `src/routes/upload.ts` and `src/config/security.config.ts`, but the server never
+  mounted them, so they were not in effect in 1.0.1 and are still not in effect in 2.0.0.

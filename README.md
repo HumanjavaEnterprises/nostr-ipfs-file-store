@@ -148,13 +148,11 @@ See [Deployment Guide](docs/deployment-guide.md) for detailed instructions.
 Key environment variables for configuration:
 
 ```bash
-# IPFS Configuration
-IPFS_HOST=localhost
-IPFS_PORT=5001
-IPFS_PROTOCOL=http
-IPFS_API=http://localhost:5001
-IPFS_PUBLIC_GATEWAY=https://ipfs.io
-IPFS_MAX_FILE_SIZE=5242880  # 5MB
+# IPFS (Kubo) RPC API and public gateway
+IPFS_API_HOST=127.0.0.1
+IPFS_API_PORT=5001
+IPFS_GATEWAY_URL=https://ipfs.io
+PORT=3000
 
 # File Expiration Configuration
 ENABLE_FILE_EXPIRATION=true
@@ -167,11 +165,10 @@ KEEP_PINNED_FILES=true
 
 ### Health Monitoring
 
-The service now includes enhanced health monitoring endpoints:
+The server answers two status endpoints:
 
-- `/health/ipfs` - IPFS node status and statistics
-- `/health/peers` - Connected peer count and status
-- `/health/repo` - Repository statistics and disk usage
+- `GET /health` - service health, including whether the IPFS node is reachable (503 if not)
+- `GET /status` - IPFS node status
 
 ### File Management
 
@@ -243,22 +240,17 @@ npm run pm2:stop
 
 ## API Endpoints
 
-### Profile Management
-- `POST /api/profile/image`
-  - Upload profile image
-  - Requires Nostr pubkey in header: `x-nostr-pubkey`
-  - Returns IPFS CID and Nostr event
+These are the routes the server mounts in 2.0.0:
 
-- `GET /api/profile/image/:cid`
-  - Retrieve profile image by CID
+- `POST /upload` - upload a file (multipart field `file`, up to 10 MB); returns its IPFS CID
+- `GET /ipfs/:cid` - fetch content by CID
+- `GET /status` - IPFS node status
+- `GET /health` - service health
+- WebSocket on the same port - `upload` and `status` messages
 
-- `POST /api/profile/metadata`
-  - Update profile metadata
-  - Requires Nostr signed event
-
-### IPFS Gateway
-- `GET /ipfs/:cid`
-  - Direct access to IPFS content
+The profile routes and the stricter upload checks (CID validation, file type checks by
+content) are in `src/routes` and `src/config/security.config.ts` but are not mounted by the
+server yet.
 
 ## Nostr Integration
 

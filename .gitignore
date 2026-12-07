@@ -35,3 +35,6 @@ dump.rdb
 # Keep dist directory for deployment
 # dist/
 # build/
+
+# Local key profiles are never committed (scripts/setup-profile.js makes one)
+.keys/nostr_profile.json
