@@ -4,6 +4,8 @@ import cors from 'cors';
 import helmet from 'helmet';
 import { rateLimit } from 'express-rate-limit';
 import { CID } from 'multiformats/cid';
+import proxyaddr from 'proxy-addr';
+import { logger } from './utils/logger.js';
 
 /** Maximum size of an uploaded file, over HTTP or WebSocket. */
 export const MAX_FILE_SIZE = 10 * 1024 * 1024;
@@ -66,29 +68,117 @@ function envInt(name: string, fallback: number): number {
   return Number.isFinite(n) && n > 0 ? n : fallback;
 }
 
-function allowedOrigins(): string[] {
-  return (process.env.ALLOWED_ORIGINS ?? '').split(',').map((o) => o.trim()).filter(Boolean);
+let originsCache: { raw: string; list: string[] } | null = null;
+
+/** Normalise an origin with the URL parser (lower case host, no trailing slash). */
+export function normalizeOrigin(value: string): string | null {
+  try {
+    const o = new URL(value).origin;
+    return o === 'null' ? null : o;
+  } catch {
+    return null;
+  }
+}
+
+/** Parsed ALLOWED_ORIGINS. Invalid entries are ignored with a warning. */
+export function allowedOrigins(): string[] {
+  const raw = process.env.ALLOWED_ORIGINS ?? '';
+  if (originsCache?.raw === raw) return originsCache.list;
+  const list: string[] = [];
+  for (const entry of raw.split(',').map((o) => o.trim()).filter(Boolean)) {
+    const o = normalizeOrigin(entry);
+    if (o) list.push(o);
+    else logger.warn(`ALLOWED_ORIGINS: ignoring invalid entry "${entry.slice(0, 100)}"`);
+  }
+  originsCache = { raw, list };
+  return list;
 }
 
 /**
- * Origin policy shared by HTTP CORS and the WebSocket handshake.
+ * Origin policy shared by HTTP CORS, state changing requests and the WebSocket handshake.
  * No Origin header (curl, server to server) is allowed. With ALLOWED_ORIGINS set, only
- * those origins are allowed. Without it, only the server's own origin is allowed.
+ * those origins are allowed. Without it, only the server's own origin (scheme and host).
  */
-export function isOriginAllowed(origin: string | undefined, host: string | undefined): boolean {
+export function isOriginAllowed(origin: string | undefined, host: string | undefined, protocol = 'http'): boolean {
   if (!origin) return true;
+  const normalized = normalizeOrigin(origin);
+  if (!normalized) return false;
   const list = allowedOrigins();
-  if (list.length > 0) return list.includes(origin);
-  try {
-    return !!host && new URL(origin).host === host;
-  } catch {
-    return false;
+  if (list.length > 0) return list.includes(normalized);
+  if (!host) return false;
+  return normalized === normalizeOrigin(`${protocol}://${host}`);
+}
+
+/** Express style trust proxy function: trusts nothing unless TRUST_PROXY is set. */
+export function trustProxyFn(): (addr: string, i: number) => boolean {
+  const v = process.env.TRUST_PROXY;
+  if (!v) return () => false;
+  if (v === 'true') return () => true;
+  if (/^\d+$/.test(v)) {
+    const hops = parseInt(v, 10);
+    return (_a, i) => i < hops;
   }
+  return proxyaddr.compile(v.split(',').map((x) => x.trim()));
+}
+
+/** Client IP for a raw request, using the same rules as Express req.ip. */
+export function clientIp(req: IncomingMessage): string {
+  return proxyaddr(req as never, trustProxyFn());
+}
+
+/** Scheme of a raw request, honouring X-Forwarded-Proto only when TRUST_PROXY is set. */
+export function requestProtocol(req: IncomingMessage): string {
+  const encrypted = (req.socket as { encrypted?: boolean }).encrypted;
+  let proto = encrypted ? 'https' : 'http';
+  const fwd = req.headers['x-forwarded-proto'];
+  if (process.env.TRUST_PROXY && typeof fwd === 'string' && fwd) {
+    proto = fwd.split(',')[0].trim().toLowerCase();
+  }
+  return proto;
+}
+
+/** Fixed window counter per key, shared by HTTP and WebSocket uploads. */
+export class WindowCounter {
+  private hits = new Map<string, { start: number; count: number }>();
+  constructor(private limit: number, private windowMs: number) {}
+  /** Records a hit; returns false when the key is over the limit. */
+  hit(key: string): boolean {
+    const now = Date.now();
+    let e = this.hits.get(key);
+    if (!e || now - e.start >= this.windowMs) {
+      e = { start: now, count: 0 };
+      this.hits.set(key, e);
+      if (this.hits.size > 10000) {
+        for (const [k, v] of this.hits) if (now - v.start >= this.windowMs) this.hits.delete(k);
+      }
+    }
+    e.count++;
+    return e.count <= this.limit;
+  }
+}
+
+let uploadCounter: WindowCounter | null = null;
+export function getUploadCounter(): WindowCounter {
+  if (!uploadCounter) {
+    uploadCounter = new WindowCounter(envInt('UPLOAD_RATE_LIMIT_MAX', 20), envInt('RATE_LIMIT_WINDOW_MS', 60_000));
+  }
+  return uploadCounter;
+}
+
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+/** 403 for state changing requests whose Origin is present and not allowed. Runs before multer. */
+export function rejectForeignOrigin(req: Request, res: Response, next: NextFunction): void {
+  if (!SAFE_METHODS.has(req.method) && !isOriginAllowed(req.headers.origin, req.headers.host, req.protocol)) {
+    res.status(403).json({ error: 'Origin not allowed' });
+    return;
+  }
+  next();
 }
 
 export function corsMiddleware(): RequestHandler {
   return cors((req: IncomingMessage, cb: (err: Error | null, options?: cors.CorsOptions) => void) => {
-    const allowed = isOriginAllowed(req.headers.origin, req.headers.host);
+    const allowed = isOriginAllowed(req.headers.origin, req.headers.host, (req as Request).protocol);
     cb(null, { origin: allowed ? req.headers.origin ?? false : false });
   }) as RequestHandler;
 }
@@ -99,7 +189,7 @@ export function helmetMiddleware(): RequestHandler {
       directives: {
         defaultSrc: ["'self'"],
         // The bundled static pages use inline scripts and two CDN scripts.
-        scriptSrc: ["'self'", "'unsafe-inline'", 'https://cdn.tailwindcss.com', 'https://unpkg.com'],
+        scriptSrc: ["'self'", "'unsafe-inline'", 'https://cdn.tailwindcss.com', 'https://unpkg.com/nostr-tools/lib/nostr.bundle.js'],
         styleSrc: ["'self'", "'unsafe-inline'"],
         imgSrc: ["'self'", 'data:', 'https:'],
         connectSrc: ["'self'", 'ws:', 'wss:'],
@@ -115,30 +205,31 @@ function tooMany(_req: Request, res: Response): void {
   res.status(429).json({ error: 'Too many requests, please try again later' });
 }
 
-/** General limit for all HTTP routes, plus a tighter limit for uploads. */
-export function rateLimiters(): { api: RequestHandler; upload: RequestHandler } {
-  const windowMs = envInt('RATE_LIMIT_WINDOW_MS', 60_000);
-  return {
-    api: rateLimit({
-      windowMs,
-      limit: envInt('RATE_LIMIT_MAX', 100),
-      standardHeaders: 'draft-7',
-      legacyHeaders: false,
-      handler: tooMany,
-    }),
-    upload: rateLimit({
-      windowMs,
-      limit: envInt('UPLOAD_RATE_LIMIT_MAX', 20),
-      standardHeaders: 'draft-7',
-      legacyHeaders: false,
-      handler: tooMany,
-    }),
-  };
+/** General limit for all HTTP routes. */
+export function apiRateLimiter(): RequestHandler {
+  return rateLimit({
+    windowMs: envInt('RATE_LIMIT_WINDOW_MS', 60_000),
+    limit: envInt('RATE_LIMIT_MAX', 100),
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    handler: tooMany,
+    validate: { xForwardedForHeader: false },
+  });
+}
+
+/** Upload limit per client IP, shared with WebSocket uploads. */
+export function uploadRateLimiter(req: Request, res: Response, next: NextFunction): void {
+  if (!getUploadCounter().hit(req.ip ?? 'unknown')) return tooMany(req, res);
+  next();
 }
 
 /** WebSocket limits. maxPayload leaves room for base64 (4/3) and the JSON envelope. */
-export function wsLimits(): { maxPayload: number; maxMessages: number; windowMs: number } {
+export function wsLimits(): {
+  maxPayload: number; maxMessages: number; windowMs: number; maxPerIp: number; maxTotal: number;
+} {
   return {
+    maxPerIp: envInt('WS_MAX_CONNECTIONS_PER_IP', 5),
+    maxTotal: envInt('WS_MAX_CONNECTIONS', 200),
     maxPayload: Math.ceil((MAX_FILE_SIZE * 4) / 3) + 64 * 1024,
     maxMessages: envInt('WS_MAX_MESSAGES_PER_MINUTE', 30),
     windowMs: 60_000,

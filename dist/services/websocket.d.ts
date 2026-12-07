@@ -5,6 +5,9 @@ export declare class WebSocketService {
     private heartbeat;
     private alive;
     private ipfsService;
+    private total;
+    private perIp;
+    private ipOf;
     private constructor();
     static getInstance(): WebSocketService;
     initialize(server: Server): void;

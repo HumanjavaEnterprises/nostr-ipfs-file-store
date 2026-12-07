@@ -9,7 +9,7 @@ import { fileUploadMiddleware } from './middleware/file-upload.js';
 import { errorHandler } from './middleware/error-handler.js';
 import { healthCheck } from './middleware/health-check.js';
 import { DefaultAssetsService } from './services/default-assets.js';
-import { corsMiddleware, helmetMiddleware, rateLimiters, requireAllowedContent, isValidCid } from './security.js';
+import { corsMiddleware, helmetMiddleware, apiRateLimiter, uploadRateLimiter, rejectForeignOrigin, requireAllowedContent, isValidCid, trustProxyFn, allowedOrigins } from './security.js';
 
 export class AppServer {
   private static instance: AppServer;
@@ -35,13 +35,15 @@ export class AppServer {
   }
 
   private setupMiddleware(): void {
-    const limits = rateLimiters();
     this.app.disable('x-powered-by');
-    if (process.env.TRUST_PROXY) this.app.set('trust proxy', process.env.TRUST_PROXY);
+    allowedOrigins(); // warn about invalid ALLOWED_ORIGINS entries at startup
+    // Same trust rules as the WebSocket side (clientIp in security.ts).
+    this.app.set('trust proxy', trustProxyFn());
     this.app.use(helmetMiddleware());
     this.app.use(corsMiddleware());
-    this.app.use(limits.api);
-    this.app.use('/upload', limits.upload);
+    this.app.use(rejectForeignOrigin);
+    this.app.use(apiRateLimiter());
+    this.app.post('/upload', uploadRateLimiter);
     this.app.use(express.json({ limit: '100kb' }));
     this.app.use(express.static('public'));
     this.app.use(healthCheck);

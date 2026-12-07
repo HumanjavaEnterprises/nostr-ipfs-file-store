@@ -2,10 +2,10 @@ import { describe, it, expect, vi, beforeAll, afterAll, beforeEach } from 'vites
 import WebSocket from 'ws';
 
 vi.mock('../src/services/ipfs.js', async () => (await import('./helpers/ipfs-mock.js')).ipfsMock);
-import { startServer, uploadFile, PNG } from './helpers/ipfs-mock.js';
-import { isValidCid, detectFileType } from '../src/security.js';
+import { startServer, uploadFile, PNG, pngOfSize } from './helpers/ipfs-mock.js';
+import { isValidCid, detectFileType, normalizeOrigin, allowedOrigins } from '../src/security.js';
 
-process.env.ALLOWED_ORIGINS = 'https://allowed.example';
+process.env.ALLOWED_ORIGINS = 'HTTPS://Allowed.Example/, not a url';
 delete process.env.RATE_LIMIT_MAX;
 
 let base = '';
@@ -91,5 +91,55 @@ describe('CORS and headers', () => {
     expect(r.headers.get('content-security-policy')).toContain("default-src 'self'");
     expect(r.headers.get('x-frame-options')).toBe('SAMEORIGIN');
     expect(r.headers.get('x-powered-by')).toBeNull();
+  });
+});
+
+describe('allowlist normalisation', () => {
+  it('normalises entries and drops invalid ones', () => {
+    expect(allowedOrigins()).toEqual(['https://allowed.example']);
+    expect(normalizeOrigin('https://allowed.example/')).toBe('https://allowed.example');
+    expect(normalizeOrigin('nope')).toBeNull();
+  });
+  it('matches a request Origin that differs only in case', async () => {
+    const r = await fetch(`${base}/status`, { headers: { Origin: 'https://ALLOWED.example' } });
+    expect(r.headers.get('access-control-allow-origin')).toBe('https://ALLOWED.example');
+  });
+});
+
+describe('cross origin POST /upload', () => {
+  it('gets 403 for a disallowed Origin and never reaches IPFS', async () => {
+    const r = await fetch(`${base}/upload`, { method: 'POST', headers: { Origin: 'https://evil.example' }, body: form(PNG, 'image/png', 'a.png') });
+    expect(r.status).toBe(403);
+    expect((await r.json()).error).toBe('Origin not allowed');
+    expect(uploadFile).not.toHaveBeenCalled();
+  });
+  it('works for an allowed Origin', async () => {
+    const r = await fetch(`${base}/upload`, { method: 'POST', headers: { Origin: 'https://allowed.example' }, body: form(PNG, 'image/png', 'a.png') });
+    expect(r.status).toBe(200);
+  });
+});
+
+describe('10 MB limit', () => {
+  it('accepts exactly 10 MB', async () => {
+    const r = await fetch(`${base}/upload`, { method: 'POST', body: form(pngOfSize(10 * 1024 * 1024), 'image/png', 'big.png') });
+    expect(r.status).toBe(200);
+  });
+  it('answers 413 JSON for 10 MB + 1 byte', async () => {
+    const r = await fetch(`${base}/upload`, { method: 'POST', body: form(pngOfSize(10 * 1024 * 1024 + 1), 'image/png', 'big.png') });
+    expect(r.status).toBe(413);
+    expect((await r.json()).error).toMatch(/too large/);
+    expect(uploadFile).not.toHaveBeenCalled();
+  });
+});
+
+describe('WebSocket maxPayload', () => {
+  it('closes with 1009 when a message is larger than maxPayload', async () => {
+    const ws = new WebSocket(base.replace('http', 'ws'));
+    await new Promise((res) => ws.once('open', res));
+    const closed = new Promise<number>((res) => ws.once('close', (code) => res(code)));
+    ws.on('error', () => {});
+    ws.send('x'.repeat(Math.ceil((10 * 1024 * 1024 * 4) / 3) + 64 * 1024 + 1));
+    expect(await closed).toBe(1009);
+    expect(uploadFile).not.toHaveBeenCalled();
   });
 });

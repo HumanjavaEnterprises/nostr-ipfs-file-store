@@ -5,7 +5,7 @@ export const errorHandler = (err, req, res, next) => {
     // Handle multer errors
     if (err instanceof MulterError) {
         if (err.code === 'LIMIT_FILE_SIZE') {
-            return res.status(400).json({
+            return res.status(413).json({
                 error: 'File too large. Maximum size is 10MB'
             });
         }

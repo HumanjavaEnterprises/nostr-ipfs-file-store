@@ -1,13 +1,16 @@
 import { WebSocketServer } from 'ws';
 import { logger } from '../utils/logger.js';
 import { IPFSService } from './ipfs.js';
-import { checkFileContent, getAllowedTypes, isOriginAllowed, wsLimits, MAX_FILE_SIZE } from '../security.js';
+import { checkFileContent, getAllowedTypes, isOriginAllowed, wsLimits, MAX_FILE_SIZE, clientIp, requestProtocol, getUploadCounter } from '../security.js';
 export class WebSocketService {
     static instance = null;
     wsServer = null;
     heartbeat = null;
     alive = new WeakSet();
     ipfsService;
+    total = 0;
+    perIp = new Map();
+    ipOf = new WeakMap();
     constructor() {
         this.ipfsService = IPFSService.getInstance();
     }
@@ -27,11 +30,34 @@ export class WebSocketService {
         const wss = new WebSocketServer({
             server,
             maxPayload: limits.maxPayload,
-            verifyClient: (info) => isOriginAllowed(info.origin || undefined, info.req.headers.host),
+            verifyClient: (info, cb) => {
+                const req = info.req;
+                if (!isOriginAllowed(info.origin || undefined, req.headers.host, requestProtocol(req))) {
+                    return cb(false, 403, 'Origin not allowed');
+                }
+                if (this.total >= limits.maxTotal)
+                    return cb(false, 503, 'Too many connections');
+                if ((this.perIp.get(clientIp(req)) ?? 0) >= limits.maxPerIp) {
+                    return cb(false, 429, 'Too many connections from this address');
+                }
+                cb(true);
+            },
         });
         this.wsServer = wss;
-        wss.on('connection', (socket) => {
+        wss.on('connection', (socket, req) => {
             const ws = socket;
+            const ip = clientIp(req);
+            this.total++;
+            this.perIp.set(ip, (this.perIp.get(ip) ?? 0) + 1);
+            this.ipOf.set(ws, ip);
+            ws.once('close', () => {
+                this.total--;
+                const n = (this.perIp.get(ip) ?? 1) - 1;
+                if (n <= 0)
+                    this.perIp.delete(ip);
+                else
+                    this.perIp.set(ip, n);
+            });
             this.alive.add(ws);
             ws.on('pong', () => this.alive.add(ws));
             let windowStart = Date.now();
@@ -127,6 +153,13 @@ export class WebSocketService {
         const fileId = message.data.fileId;
         const file = Buffer.from(message.data.file.toString(), 'base64');
         const metadata = message.data.metadata || {};
+        if (!getUploadCounter().hit(this.ipOf.get(ws) ?? 'unknown')) {
+            ws.send(JSON.stringify({
+                type: 'error',
+                data: { message: 'Too many requests, please try again later', code: 429 }
+            }));
+            return;
+        }
         if (file.length > MAX_FILE_SIZE) {
             this.sendError(ws, 'File too large. Maximum size is 10MB');
             return;
