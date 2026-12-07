@@ -46,13 +46,10 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    const bannerStyle = profile.banner ? 
-      `background-image: url('${escapeHtml(profile.banner)}');` : 
-      'background-color: #2c3e50;';
 
     const html = `
       <div class="profile">
-        <div class="banner" style="${bannerStyle}"></div>
+        <div class="banner"></div>
         <div class="profile-content">
           <div class="profile-picture-container">
             <img 
@@ -71,6 +68,16 @@ document.addEventListener('DOMContentLoaded', () => {
     `;
 
     profilesContainer.innerHTML = html;
+    // Set the banner through the DOM, not an inline style attribute (blocked by the CSP).
+    const banner = profilesContainer.querySelector('.banner');
+    if (banner) {
+      if (profile.banner) {
+        const safe = String(profile.banner).replace(/["\\\n\r]/g, encodeURIComponent);
+        banner.style.backgroundImage = `url("${safe}")`;
+      } else {
+        banner.style.backgroundColor = '#2c3e50';
+      }
+    }
   };
 
   // Helper functions

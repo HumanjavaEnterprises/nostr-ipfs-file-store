@@ -61,8 +61,6 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Known gaps
 - The type check reads file headers only, so a polyglot file with a valid header passes.
-- The Content Security Policy still allows inline scripts and the Tailwind CDN for the bundled
-  page.
 - `GET /ipfs/:cid` returns metadata only; a gateway serving the content should send `nosniff`
   and `Content-Disposition` itself.
 - No authentication on uploads. The profile routes and Nostr auth middleware are still not

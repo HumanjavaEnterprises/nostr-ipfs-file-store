@@ -63,12 +63,19 @@ describe.skipIf(!existsSync(entry))('startup (built server)', () => {
     const res = await fetch(`http://127.0.0.1:${port}/`);
     const body = await res.text();
     const csp = res.headers.get('content-security-policy') || '';
+    const pageCss = await fetch(`http://127.0.0.1:${port}/css/page.css`);
+    const appJs = await (await fetch(`http://127.0.0.1:${port}/js/app.js`)).text();
     r.child.kill('SIGTERM');
     await new Promise((res2) => r.child.on('exit', res2));
     expect(res.status).toBe(200);
     expect(body).toContain('<html');
     expect(csp).toMatch(/script-src 'self'(;|$)/);
     expect(csp).not.toContain('unsafe-inline');
+    expect(csp).not.toContain('upgrade-insecure-requests');
+    // The CSP allows no inline styles, so the page and its script must not use any.
+    expect(pageCss.status).toBe(200);
+    expect(body).not.toMatch(/<style|style="/);
+    expect(appJs).not.toMatch(/style="/);
     const js = await Promise.resolve(body.match(/src="(\/js\/[^"]+)"/g) || []);
     expect(js.length).toBeGreaterThan(0);
   }, 20000);

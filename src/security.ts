@@ -220,6 +220,8 @@ export function helmetMiddleware(): RequestHandler {
         connectSrc: ["'self'", 'ws:', 'wss:'],
         objectSrc: ["'none'"],
         frameAncestors: ["'none'"],
+        // Not forced: the server is often reached over plain HTTP on a local network.
+        upgradeInsecureRequests: null,
       },
     },
     crossOriginEmbedderPolicy: false,
