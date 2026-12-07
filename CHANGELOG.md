@@ -8,7 +8,7 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ### Security
 - Helmet now sets security headers on every response, including a Content Security Policy
-  that still lets the bundled static page and the WebSocket connection work.
+  that allows scripts only from the server itself (no inline scripts, no script CDNs).
 - CORS is limited to the origins in `ALLOWED_ORIGINS`. When it is unset, only the server's own
   origin is allowed. The WebSocket handshake follows the same rule.
 - Requests other than GET, HEAD and OPTIONS with an `Origin` that is not allowed get `403`
@@ -30,10 +30,16 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   without echoing the input. Encoded path traversal such as `..%2f..%2fetc` is rejected.
 - Uploads over HTTP and WebSocket are checked by file content (magic bytes), not the declared
   mimetype. Types outside `ALLOWED_FILE_TYPES` get `415`. The 10 MB limit is unchanged.
-- The Content Security Policy names the one unpkg file the bundled page loads. Because unpkg
-  redirects, browsers in practice limit it by host only.
+
+### Fixed
+- The bundled page is served from inside the package. Before, the server looked for `public/`
+  in the folder it was started from, so `GET /` returned 404 from an installed copy (also in
+  2.0.0).
 
 ### Changed
+- Only the real UI (`index.html`, its CSS and JS) ships in `dist/public`. The developer test
+  pages (`metrics.html`, `websocket-test.html`), which needed inline scripts and a chart CDN,
+  are no longer packaged; they stay in `src/public` for local use.
 - The entry point awaits `start()`. If the port is in use, or listening fails for another
   reason, the server prints one line and exits with code 1. SIGTERM and SIGINT close the
   WebSocket and HTTP servers. `AppServer` has a new `stop()` method.

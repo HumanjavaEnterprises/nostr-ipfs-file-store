@@ -211,9 +211,11 @@ export function helmetMiddleware(): RequestHandler {
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
-        // The bundled static pages use inline scripts and two CDN scripts.
-        scriptSrc: ["'self'", "'unsafe-inline'", 'https://cdn.tailwindcss.com', 'https://unpkg.com/nostr-tools/lib/nostr.bundle.js'],
-        styleSrc: ["'self'", "'unsafe-inline'"],
+        // The bundled page (dist/public/index.html) loads only its own scripts; its icons
+        // come from Font Awesome on cdnjs.
+        scriptSrc: ["'self'"],
+        styleSrc: ["'self'", 'https://cdnjs.cloudflare.com'],
+        fontSrc: ["'self'", 'https://cdnjs.cloudflare.com'],
         imgSrc: ["'self'", 'data:', 'https:'],
         connectSrc: ["'self'", 'ws:', 'wss:'],
         objectSrc: ["'none'"],

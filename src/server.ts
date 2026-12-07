@@ -45,7 +45,8 @@ export class AppServer {
     this.app.use(apiRateLimiter());
     this.app.post('/upload', uploadRateLimiter);
     this.app.use(express.json({ limit: '100kb' }));
-    this.app.use(express.static('public'));
+    // Serve the page shipped with the package, wherever the process is started from.
+    this.app.use(express.static(fileURLToPath(new URL('./public', import.meta.url))));
     this.app.use(healthCheck);
   }
 

@@ -247,11 +247,10 @@ Keys can be:
 ### What the server enforces (2.1.0)
 
 - **Security headers** from Helmet on every response, including a Content Security Policy.
-  Trade-off: the policy allows `'unsafe-inline'` scripts, `https://cdn.tailwindcss.com` and
-  `https://unpkg.com/nostr-tools/lib/nostr.bundle.js`, because the bundled static page needs them. That weakens protection against injected
-  scripts on the static page. unpkg redirects that URL to a versioned file and browsers ignore
-  the path after a redirect, so in practice unpkg is limited by host, not pinned to a version
-  or file. Tighten the policy in `src/security.ts` if you serve your own UI.
+  Scripts may only come from the server itself (no inline scripts, no script CDNs); styles
+  and fonts may also come from cdnjs.cloudflare.com for the icon font. The bundled page in
+  `dist/public` is served from inside the package, wherever the process is started.
+  Change the policy in `src/security.ts` if you serve your own UI.
 - **CORS**: only origins listed in `ALLOWED_ORIGINS` get CORS headers. When it is unset, only
   the server's own origin is allowed. There is no wildcard. The WebSocket handshake follows
   the same rule, so a page on another origin cannot open a socket. Origins are compared after

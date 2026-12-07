@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { spawn, ChildProcess } from 'child_process';
 import { createServer } from 'net';
 import { existsSync } from 'fs';
+import { tmpdir } from 'os';
 
 const entry = new URL('../dist/server.js', import.meta.url).pathname;
 
@@ -13,8 +14,9 @@ async function freePort(): Promise<number> {
   return port;
 }
 
-function run(port: number, extra: Record<string, string> = {}): { child: ChildProcess; out: () => string; err: () => string } {
+function run(port: number, extra: Record<string, string> = {}, cwd?: string): { child: ChildProcess; out: () => string; err: () => string } {
   const child = spawn(process.execPath, [entry], {
+    cwd,
     env: { ...process.env, PORT: String(port), IPFS_API_PORT: '1', NODE_ENV: 'test', ...extra },
   });
   let out = '';
@@ -49,5 +51,25 @@ describe.skipIf(!existsSync(entry))('startup (built server)', () => {
     const code = await new Promise<number | null>((res) => r.child.on('exit', res));
     expect(code).toBe(1);
     expect(r.err().trim()).toBe('nostr-ipfs-file-store: invalid TRUST_PROXY value');
+  }, 20000);
+
+  it('serves the bundled page wherever it is started from, under a CSP with no inline scripts', async () => {
+    const port = await freePort();
+    const r = run(port, {}, tmpdir());
+    const deadline = Date.now() + 10000;
+    while (!r.out().includes('Server started') && Date.now() < deadline) {
+      await new Promise((res) => setTimeout(res, 50));
+    }
+    const res = await fetch(`http://127.0.0.1:${port}/`);
+    const body = await res.text();
+    const csp = res.headers.get('content-security-policy') || '';
+    r.child.kill('SIGTERM');
+    await new Promise((res2) => r.child.on('exit', res2));
+    expect(res.status).toBe(200);
+    expect(body).toContain('<html');
+    expect(csp).toMatch(/script-src 'self'(;|$)/);
+    expect(csp).not.toContain('unsafe-inline');
+    const js = await Promise.resolve(body.match(/src="(\/js\/[^"]+)"/g) || []);
+    expect(js.length).toBeGreaterThan(0);
   }, 20000);
 });
