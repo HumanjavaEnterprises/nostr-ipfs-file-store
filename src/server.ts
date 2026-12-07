@@ -9,7 +9,7 @@ import { fileUploadMiddleware } from './middleware/file-upload.js';
 import { errorHandler } from './middleware/error-handler.js';
 import { healthCheck } from './middleware/health-check.js';
 import { DefaultAssetsService } from './services/default-assets.js';
-import { corsMiddleware, helmetMiddleware, apiRateLimiter, uploadRateLimiter, rejectForeignOrigin, requireAllowedContent, isValidCid, trustProxyFn, allowedOrigins } from './security.js';
+import { corsMiddleware, helmetMiddleware, apiRateLimiter, uploadRateLimiter, rejectForeignOrigin, requireAllowedContent, isValidCid, trustProxyFn, allowedOrigins, InvalidTrustProxyError } from './security.js';
 
 export class AppServer {
   private static instance: AppServer;
@@ -172,7 +172,17 @@ function isMainModule(): boolean {
 
 if (isMainModule()) {
   const port = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
-  const app = AppServer.getInstance();
+  let app: AppServer;
+  try {
+    app = AppServer.getInstance();
+  } catch (err) {
+    if (err instanceof InvalidTrustProxyError) {
+      console.error('nostr-ipfs-file-store: invalid TRUST_PROXY value');
+    } else {
+      console.error(`nostr-ipfs-file-store: could not start server: ${(err as Error).message}`);
+    }
+    process.exit(1);
+  }
   const shutdown = (signal: string) => {
     logger.info(`Received ${signal}, shutting down`);
     app.stop().then(() => process.exit(0), () => process.exit(1));

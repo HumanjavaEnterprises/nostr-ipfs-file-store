@@ -109,16 +109,38 @@ export function isOriginAllowed(origin: string | undefined, host: string | undef
   return normalized === normalizeOrigin(`${protocol}://${host}`);
 }
 
-/** Express style trust proxy function: trusts nothing unless TRUST_PROXY is set. */
-export function trustProxyFn(): (addr: string, i: number) => boolean {
-  const v = process.env.TRUST_PROXY;
-  if (!v) return () => false;
-  if (v === 'true') return () => true;
+export class InvalidTrustProxyError extends Error {
+  constructor() {
+    super('invalid TRUST_PROXY value');
+    this.name = 'InvalidTrustProxyError';
+  }
+}
+
+type TrustFn = (addr: string, i: number) => boolean;
+let trustCache: { raw: string; fn: TrustFn } | null = null;
+
+/** Parse a TRUST_PROXY value. Throws InvalidTrustProxyError for values proxy-addr rejects. */
+export function parseTrustProxy(raw: string | undefined): TrustFn {
+  const v = (raw ?? '').trim();
+  const lower = v.toLowerCase();
+  if (['', 'false', '0', 'no'].includes(lower)) return () => false;
+  if (['true', 'yes', '1'].includes(lower)) return () => true;
   if (/^\d+$/.test(v)) {
     const hops = parseInt(v, 10);
     return (_a, i) => i < hops;
   }
-  return proxyaddr.compile(v.split(',').map((x) => x.trim()));
+  try {
+    return proxyaddr.compile(v.split(',').map((x) => x.trim()));
+  } catch {
+    throw new InvalidTrustProxyError();
+  }
+}
+
+/** Express style trust proxy function from TRUST_PROXY, compiled once and reused. */
+export function trustProxyFn(): TrustFn {
+  const raw = process.env.TRUST_PROXY ?? '';
+  if (trustCache?.raw !== raw) trustCache = { raw, fn: parseTrustProxy(raw) };
+  return trustCache.fn;
 }
 
 /** Client IP for a raw request, using the same rules as Express req.ip. */
@@ -126,12 +148,13 @@ export function clientIp(req: IncomingMessage): string {
   return proxyaddr(req as never, trustProxyFn());
 }
 
-/** Scheme of a raw request, honouring X-Forwarded-Proto only when TRUST_PROXY is set. */
+/** Scheme of a raw request. X-Forwarded-Proto counts only when the direct peer is trusted. */
 export function requestProtocol(req: IncomingMessage): string {
   const encrypted = (req.socket as { encrypted?: boolean }).encrypted;
   let proto = encrypted ? 'https' : 'http';
   const fwd = req.headers['x-forwarded-proto'];
-  if (process.env.TRUST_PROXY && typeof fwd === 'string' && fwd) {
+  const peer = req.socket.remoteAddress ?? '';
+  if (typeof fwd === 'string' && fwd && trustProxyFn()(peer, 0)) {
     proto = fwd.split(',')[0].trim().toLowerCase();
   }
   return proto;

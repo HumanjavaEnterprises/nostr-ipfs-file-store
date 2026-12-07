@@ -13,9 +13,9 @@ async function freePort(): Promise<number> {
   return port;
 }
 
-function run(port: number): { child: ChildProcess; out: () => string; err: () => string } {
+function run(port: number, extra: Record<string, string> = {}): { child: ChildProcess; out: () => string; err: () => string } {
   const child = spawn(process.execPath, [entry], {
-    env: { ...process.env, PORT: String(port), IPFS_API_PORT: '1', NODE_ENV: 'test' },
+    env: { ...process.env, PORT: String(port), IPFS_API_PORT: '1', NODE_ENV: 'test', ...extra },
   });
   let out = '';
   let err = '';
@@ -42,5 +42,12 @@ describe.skipIf(!existsSync(entry))('startup (built server)', () => {
     first.child.kill('SIGTERM');
     const firstCode = await new Promise<number | null>((r) => first.child.on('exit', r));
     expect(firstCode).toBe(0);
+  }, 20000);
+
+  it('exits 1 with one clear line for an invalid TRUST_PROXY value', async () => {
+    const r = run(await freePort(), { TRUST_PROXY: 'not-an-address' });
+    const code = await new Promise<number | null>((res) => r.child.on('exit', res));
+    expect(code).toBe(1);
+    expect(r.err().trim()).toBe('nostr-ipfs-file-store: invalid TRUST_PROXY value');
   }, 20000);
 });

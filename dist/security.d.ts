@@ -21,11 +21,17 @@ export declare function allowedOrigins(): string[];
  * those origins are allowed. Without it, only the server's own origin (scheme and host).
  */
 export declare function isOriginAllowed(origin: string | undefined, host: string | undefined, protocol?: string): boolean;
-/** Express style trust proxy function: trusts nothing unless TRUST_PROXY is set. */
-export declare function trustProxyFn(): (addr: string, i: number) => boolean;
+export declare class InvalidTrustProxyError extends Error {
+    constructor();
+}
+type TrustFn = (addr: string, i: number) => boolean;
+/** Parse a TRUST_PROXY value. Throws InvalidTrustProxyError for values proxy-addr rejects. */
+export declare function parseTrustProxy(raw: string | undefined): TrustFn;
+/** Express style trust proxy function from TRUST_PROXY, compiled once and reused. */
+export declare function trustProxyFn(): TrustFn;
 /** Client IP for a raw request, using the same rules as Express req.ip. */
 export declare function clientIp(req: IncomingMessage): string;
-/** Scheme of a raw request, honouring X-Forwarded-Proto only when TRUST_PROXY is set. */
+/** Scheme of a raw request. X-Forwarded-Proto counts only when the direct peer is trusted. */
 export declare function requestProtocol(req: IncomingMessage): string;
 /** Fixed window counter per key, shared by HTTP and WebSocket uploads. */
 export declare class WindowCounter {
@@ -55,3 +61,4 @@ export declare function wsLimits(): {
 };
 /** Rejects uploads whose content is not an allowed type, with 415. */
 export declare function requireAllowedContent(req: Request, res: Response, next: NextFunction): void;
+export {};

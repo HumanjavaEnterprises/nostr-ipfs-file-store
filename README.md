@@ -248,9 +248,10 @@ Keys can be:
 
 - **Security headers** from Helmet on every response, including a Content Security Policy.
   Trade-off: the policy allows `'unsafe-inline'` scripts, `https://cdn.tailwindcss.com` and
-  the one unpkg file the bundled page loads (`https://unpkg.com/nostr-tools/lib/nostr.bundle.js`),
-  because the bundled static page needs them. That weakens protection against injected
-  scripts on the static page. Tighten the policy in `src/security.ts` if you serve your own UI.
+  `https://unpkg.com/nostr-tools/lib/nostr.bundle.js`, because the bundled static page needs them. That weakens protection against injected
+  scripts on the static page. unpkg redirects that URL to a versioned file and browsers ignore
+  the path after a redirect, so in practice unpkg is limited by host, not pinned to a version
+  or file. Tighten the policy in `src/security.ts` if you serve your own UI.
 - **CORS**: only origins listed in `ALLOWED_ORIGINS` get CORS headers. When it is unset, only
   the server's own origin is allowed. There is no wildcard. The WebSocket handshake follows
   the same rule, so a page on another origin cannot open a socket. Origins are compared after
@@ -294,6 +295,13 @@ Keys can be:
 `TRUST_PROXY`. Without `ALLOWED_ORIGINS` the same origin check compares against the `Host`
 header the server receives, which a proxy may rewrite, and without `TRUST_PROXY` every client
 shares the proxy's IP for rate limits and connection caps.
+
+**Warning about `TRUST_PROXY=true` or a hop count**: if clients can also reach the server
+directly, any client can set its own IP with an `X-Forwarded-For` header and get around the per
+IP limits. Use `true` or a hop count only when every connection comes through the proxy.
+Otherwise set the proxy's address or `loopback`. Values `false`, `0` and `no` mean unset; an
+invalid value stops the server at startup with `nostr-ipfs-file-store: invalid TRUST_PROXY value`.
+`X-Forwarded-Proto` is used only when the direct peer is a trusted proxy.
 
 Not yet done: there is no authentication on uploads, and rate limits are kept in memory, so
 they reset on restart and are not shared between processes.

@@ -23,12 +23,15 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   total (`WS_MAX_CONNECTIONS`, default 200), have a message cap
   (`WS_MAX_MESSAGES_PER_MINUTE`), and a maximum message size sized for a 10 MB file in base64.
 - `X-Forwarded-For` and `X-Forwarded-Proto` are trusted only when `TRUST_PROXY` is set, for
-  HTTP and WebSocket alike.
+  HTTP and WebSocket alike. `X-Forwarded-Proto` counts only when the direct peer is trusted.
+  `false`, `0` and `no` mean unset, `true`, `yes` and `1` mean trust all; an invalid value
+  stops startup with one clear line and exit code 1.
 - `GET /ipfs/:cid` validates the CID before touching IPFS and answers `400` for anything else,
   without echoing the input. Encoded path traversal such as `..%2f..%2fetc` is rejected.
 - Uploads over HTTP and WebSocket are checked by file content (magic bytes), not the declared
   mimetype. Types outside `ALLOWED_FILE_TYPES` get `415`. The 10 MB limit is unchanged.
-- The Content Security Policy pins unpkg to the one file the bundled page loads.
+- The Content Security Policy names the one unpkg file the bundled page loads. Because unpkg
+  redirects, browsers in practice limit it by host only.
 
 ### Changed
 - The entry point awaits `start()`. If the port is in use, or listening fails for another

@@ -105,29 +105,50 @@ export function isOriginAllowed(origin, host, protocol = 'http') {
         return false;
     return normalized === normalizeOrigin(`${protocol}://${host}`);
 }
-/** Express style trust proxy function: trusts nothing unless TRUST_PROXY is set. */
-export function trustProxyFn() {
-    const v = process.env.TRUST_PROXY;
-    if (!v)
+export class InvalidTrustProxyError extends Error {
+    constructor() {
+        super('invalid TRUST_PROXY value');
+        this.name = 'InvalidTrustProxyError';
+    }
+}
+let trustCache = null;
+/** Parse a TRUST_PROXY value. Throws InvalidTrustProxyError for values proxy-addr rejects. */
+export function parseTrustProxy(raw) {
+    const v = (raw ?? '').trim();
+    const lower = v.toLowerCase();
+    if (['', 'false', '0', 'no'].includes(lower))
         return () => false;
-    if (v === 'true')
+    if (['true', 'yes', '1'].includes(lower))
         return () => true;
     if (/^\d+$/.test(v)) {
         const hops = parseInt(v, 10);
         return (_a, i) => i < hops;
     }
-    return proxyaddr.compile(v.split(',').map((x) => x.trim()));
+    try {
+        return proxyaddr.compile(v.split(',').map((x) => x.trim()));
+    }
+    catch {
+        throw new InvalidTrustProxyError();
+    }
+}
+/** Express style trust proxy function from TRUST_PROXY, compiled once and reused. */
+export function trustProxyFn() {
+    const raw = process.env.TRUST_PROXY ?? '';
+    if (trustCache?.raw !== raw)
+        trustCache = { raw, fn: parseTrustProxy(raw) };
+    return trustCache.fn;
 }
 /** Client IP for a raw request, using the same rules as Express req.ip. */
 export function clientIp(req) {
     return proxyaddr(req, trustProxyFn());
 }
-/** Scheme of a raw request, honouring X-Forwarded-Proto only when TRUST_PROXY is set. */
+/** Scheme of a raw request. X-Forwarded-Proto counts only when the direct peer is trusted. */
 export function requestProtocol(req) {
     const encrypted = req.socket.encrypted;
     let proto = encrypted ? 'https' : 'http';
     const fwd = req.headers['x-forwarded-proto'];
-    if (process.env.TRUST_PROXY && typeof fwd === 'string' && fwd) {
+    const peer = req.socket.remoteAddress ?? '';
+    if (typeof fwd === 'string' && fwd && trustProxyFn()(peer, 0)) {
         proto = fwd.split(',')[0].trim().toLowerCase();
     }
     return proto;
