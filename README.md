@@ -415,3 +415,10 @@ Built with love by the Nostr community. Special thanks to:
 - [IPFS](https://ipfs.tech/)
 - [Helia](https://github.com/ipfs/helia)
 - All our [contributors](https://github.com/HumanjavaEnterprises/nostr-ipfs-file-store/graphs/contributors)
+
+
+---
+
+## Support
+
+☕ If this project saved you time or taught you something, you can [buy me a coffee](https://buymeacoffee.com/vveerrgg). Built and shared freely by [@vveerrgg](https://github.com/vveerrgg).
