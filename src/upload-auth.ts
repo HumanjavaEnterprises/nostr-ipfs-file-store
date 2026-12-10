@@ -51,7 +51,8 @@ export function buildIsAllowed(hook?: IsAllowed): IsAllowed | undefined {
   if (!env && !hook) return undefined;
   return async (pubkey) => {
     if (env && !env.has(pubkey)) return false;
-    if (hook && !(await hook(pubkey))) return false;
+    // Only a strict `true` from the hook allows; any other value refuses.
+    if (hook && (await hook(pubkey)) !== true) return false;
     return true;
   };
 }

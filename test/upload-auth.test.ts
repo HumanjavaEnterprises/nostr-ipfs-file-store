@@ -154,4 +154,20 @@ describe('config and hooks', () => {
       expect(no).toMatchObject({ ok: false, status: 403 });
     } finally { process.env.UPLOAD_ALLOWED_PUBKEYS = prev; }
   });
+  it('allows only when the hook returns exactly true, with and without the env allowlist', async () => {
+    const prev = process.env.UPLOAD_ALLOWED_PUBKEYS;
+    const loose = (() => 'yes') as unknown as (pk: string) => boolean;
+    try {
+      delete process.env.UPLOAD_ALLOWED_PUBKEYS;
+      expect(await buildIsAllowed(loose)!(alice.pubkey)).toBe(false);
+      expect(await buildIsAllowed(() => true)!(alice.pubkey)).toBe(true);
+      process.env.UPLOAD_ALLOWED_PUBKEYS = alice.pubkey;
+      expect(await buildIsAllowed(loose)!(alice.pubkey)).toBe(false);
+      expect(await buildIsAllowed(() => true)!(alice.pubkey)).toBe(true);
+      const r = await verifyUploadAuth({ header: await blossom(alice, pngSha), bytes: PNG, isAllowed: buildIsAllowed(loose) });
+      expect(r).toMatchObject({ ok: false, status: 403 });
+    } finally {
+      if (prev === undefined) delete process.env.UPLOAD_ALLOWED_PUBKEYS; else process.env.UPLOAD_ALLOWED_PUBKEYS = prev;
+    }
+  });
 });

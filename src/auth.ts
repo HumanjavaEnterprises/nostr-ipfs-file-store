@@ -10,7 +10,7 @@
  * never trusted on its own.
  */
 import { verifySignature } from 'nostr-crypto-utils';
-import { HEX128, HEX64, decodeBase64, isSha256Hex, sha256Hex, unixNow } from './util.js';
+import { HEX128, HEX64, decodeBase64, isSha256Hex, normalizeUrlOrigin, sha256Hex, unixNow } from './util.js';
 
 export const BLOSSOM_AUTH_KIND = 24242;
 export const NIP98_AUTH_KIND = 27235;
@@ -178,7 +178,10 @@ async function checkBlossomEvent(event: SignedEvent, opts: BlossomAuthOptions): 
 }
 
 export interface Nip98AuthOptions {
-  /** Absolute request URL; must equal the `u` tag exactly. */
+  /**
+   * Absolute request URL; must equal the `u` tag. Scheme and host are compared
+   * case-insensitively and a default port is ignored; path and query must match exactly.
+   */
   url: string;
   /** HTTP method; must equal the `method` tag. */
   method: string;
@@ -215,7 +218,8 @@ async function checkNip98Event(event: SignedEvent, opts: Nip98AuthOptions): Prom
   const now = opts.now ?? unixNow();
   const maxAge = opts.maxAgeSeconds ?? 60;
   if (Math.abs(now - event.created_at) > maxAge) return fail('auth event is outside the time window');
-  if (singleTag(event, 'u') !== opts.url) return fail('auth event u tag does not match the request URL');
+  const u = singleTag(event, 'u');
+  if (u === null || normalizeUrlOrigin(u) !== normalizeUrlOrigin(opts.url)) return fail('auth event u tag does not match the request URL');
   if (singleTag(event, 'method') !== opts.method.toUpperCase()) {
     return fail('auth event method tag does not match the request method');
   }

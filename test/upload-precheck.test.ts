@@ -163,3 +163,70 @@ describe('a failing isAllowed hook', () => {
     expect(uploadFile).not.toHaveBeenCalled();
   });
 });
+
+/** Send headers declaring a large body, read the refusal, then keep writing. */
+function refusedThenStream(total = 64 * 1024 * 1024): Promise<{ head: string; sent: number; closed: boolean }> {
+  return new Promise((resolve) => {
+    const sock = net.connect(port, '127.0.0.1');
+    let head = '';
+    let sent = 0;
+    let closed = false;
+    sock.on('data', (d) => { head += d.toString('latin1'); });
+    sock.on('error', () => { closed = true; });
+    sock.on('close', () => { closed = true; });
+    sock.on('connect', async () => {
+      sock.write(`POST /upload HTTP/1.1\r\nHost: 127.0.0.1:${port}\r\nContent-Type: application/octet-stream\r\nContent-Length: ${total}\r\n\r\n`);
+      while (!head.includes('\r\n\r\n') && !closed) await new Promise((r) => setTimeout(r, 5));
+      const chunk = Buffer.alloc(256 * 1024);
+      const deadline = Date.now() + 3000;
+      while (!closed && sent < total && Date.now() < deadline) {
+        const ok = sock.write(chunk);
+        sent += chunk.length;
+        if (!ok) await Promise.race([new Promise((r) => sock.once('drain', r)), new Promise((r) => setTimeout(r, 200))]);
+      }
+      const wait = Date.now() + 2000;
+      while (!closed && Date.now() < wait) await new Promise((r) => setTimeout(r, 20));
+      sock.destroy();
+      resolve({ head, sent, closed });
+    });
+  });
+}
+
+describe('a refused upload does not keep reading the request body', () => {
+  it('answers with Connection close and drops the connection while the client keeps sending', async () => {
+    const r = await refusedThenStream();
+    expect(r.head).toMatch(/^HTTP\/1\.1 401/);
+    expect(r.head.toLowerCase()).toContain('connection: close');
+    expect(r.closed).toBe(true);
+    expect(r.sent).toBeLessThan(64 * 1024 * 1024);
+    // A normal request on a new connection still works.
+    expect((await post(await blossom(alice, pngSha))).status).toBe(200);
+  }, 15000);
+});
+
+describe('the WebSocket path uses the same base host as HTTP', () => {
+  it('honours X-Forwarded-Host from a trusted proxy when PUBLIC_URL is unset', async () => {
+    const ws: WebSocket = await wsConnect(base.replace('http', 'ws'), { 'X-Forwarded-Host': 'files.test' });
+    const reply = await new Promise<any>((res) => {
+      ws.on('message', (m: Buffer) => { const r = JSON.parse(m.toString()); if (r.type === 'error' || r.data?.status === 'completed') res(r); });
+      blossom(alice, pngSha, 'files.test').then((authorization) =>
+        ws.send(JSON.stringify({ type: 'upload', data: { fileId: 'a', file: PNG.toString('base64'), authorization } })));
+    });
+    ws.close();
+    expect(reply.type).not.toBe('error');
+    expect(uploadFile).toHaveBeenCalled();
+  });
+});
+
+describe('PUBLIC_URL and NIP-98 u are compared after URL normalisation', () => {
+  it('ignores host case and a default port, but not path or query differences', async () => {
+    process.env.PUBLIC_URL = 'https://Store.Example.com:443/';
+    expect((await post(await nip98(alice, 'https://store.example.com/upload'))).status).toBe(200);
+    expect((await post(await nip98(alice, 'HTTPS://STORE.example.COM:443/upload'))).status).toBe(200);
+    expect((await post(await blossom(alice, pngSha, 'store.example.com'))).status).toBe(200);
+    expect((await post(await nip98(alice, 'https://store.example.com/Upload'))).status).toBe(401);
+    expect((await post(await nip98(alice, 'https://store.example.com/upload?a=1'))).status).toBe(401);
+    expect((await post(await nip98(alice, 'https://store.example.com/upload/'))).status).toBe(401);
+    expect((await post(await nip98(alice, 'https://store.example.com:8443/upload'))).status).toBe(401);
+  });
+});

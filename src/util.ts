@@ -48,3 +48,21 @@ export function unixNow(): number {
   return Math.floor(Date.now() / 1000);
 }
 
+
+/**
+ * Normalise only the scheme and authority of an absolute http(s) URL with
+ * `new URL()` (lowercase scheme and host, default port dropped). The path,
+ * query and fragment are kept byte for byte. Returns the input unchanged when
+ * it is not an absolute http(s) URL.
+ */
+export function normalizeUrlOrigin(value: string): string {
+  const m = /^(https?:\/\/[^/?#]*)(.*)$/is.exec(value);
+  if (!m) return value;
+  try {
+    const url = new URL(m[1]!);
+    if (url.username || url.password) return value;
+    return url.origin + m[2];
+  } catch {
+    return value;
+  }
+}

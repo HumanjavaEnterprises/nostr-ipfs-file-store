@@ -60,6 +60,13 @@ describe.skipIf(!existsSync(entry))('startup (built server)', () => {
     expect(r.err().trim()).toBe('nostr-ipfs-file-store: UPLOAD_AUTH must be "required" or "off"');
   }, 20000);
 
+  it.each(['ftp://files.example.com', 'files.example.com', 'not a url'])('exits 1 with one clear line for PUBLIC_URL %s', async (v) => {
+    const r = run(await freePort(), { PUBLIC_URL: v });
+    const code = await new Promise<number | null>((res) => r.child.on('exit', res));
+    expect(code).toBe(1);
+    expect(r.err().trim()).toBe('nostr-ipfs-file-store: PUBLIC_URL must be an http(s) URL');
+  }, 20000);
+
   it('serves the bundled page wherever it is started from, under a CSP with no inline scripts', async () => {
     const port = await freePort();
     const r = run(port, {}, tmpdir());

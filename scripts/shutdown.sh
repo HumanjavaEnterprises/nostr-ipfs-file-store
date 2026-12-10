@@ -30,14 +30,6 @@ stop_pm2() {
         pm2 delete ipfs-daemon
     fi
     
-    # Finally stop Redis
-    if pm2 list | grep -q "redis-server"; then
-        echo -e "${YELLOW}Stopping Redis...${NC}"
-        pm2 stop redis-server
-        sleep 2
-        pm2 delete redis-server
-    fi
-    
     echo -e "${GREEN}All PM2 processes stopped${NC}"
 }
 

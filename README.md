@@ -20,20 +20,13 @@ An open-source file store on IPFS, built to hold Nostr profile data and images. 
 ## Features
 
 - 🖼️ Profile image storage on IPFS
-- 🔐 Nostr authentication and signing
-- 🌐 Standard IPFS ports and gateway
-- 📝 Profile metadata management
+- 🔐 Uploads authorised with signed Nostr events (Blossom or NIP-98), optional pubkey allowlist
 - 🔄 Automatic pinning of uploaded content
 - 💾 Persistent IPFS storage across restarts
-- 🔍 Enhanced health monitoring and diagnostics
-- ⚡ Improved file upload performance
-- 🧹 Automatic file expiration management
-- 📊 IPFS node statistics and peer tracking
-- 📈 Storage quota management
-- 🔒 Trusted npubs middleware
-- 🚦 Advanced error handling
-- 📋 File upload validation
-- 🏥 Health check system
+- 📋 File type checked by content, 10 MB size limit
+- 🚦 Rate limits for HTTP and WebSocket uploads
+- 📊 IPFS node statistics and peer count (`GET /status`)
+- 🏥 Health check (`GET /health`)
 
 ## 🌟 Why Open Source?
 
@@ -221,6 +214,9 @@ event in `Authorization: Nostr <base64 of the event JSON>`. Two event types work
 Both event types are checked against one base URL: `PUBLIC_URL` when set, otherwise the request
 scheme and `Host` header (which follow `TRUST_PROXY`). Production deployments should set
 `PUBLIC_URL` to the base URL clients use; without it the server logs a startup warning.
+HTTP and WebSocket uploads use the same base. The host is compared case-insensitively and a
+default port is ignored; the path and query of a NIP-98 `u` tag must match exactly. A
+`PUBLIC_URL` that is not an http(s) URL stops the server at startup.
 
 An auth event can be reused until it expires, for the same file bytes only. A Blossom event
 without a `server` tag is accepted by any server; add a `server` tag to bind it to one. The
@@ -446,18 +442,6 @@ We welcome contributions from the community! See our [Contributing Guidelines](C
   - Monitoring setup
   - Backup strategies
 - [IPFS Data Persistence](docs/ipfs-persistence.md) - Details about IPFS data storage and server restart handling
-
-### Performance Optimization
-
-The IPFS Profile Store is optimized for handling profile images and user content. Key optimizations include:
-
-- **Smart Pinning**: Automatically manages content based on user activity
-- **Caching**: Two-tier caching system for hot and warm content
-- **Image Processing**: Automatic optimization of uploaded images
-- **Resource Management**: Configurable storage limits and garbage collection
-- **Monitoring**: Comprehensive metrics collection and alerting
-
-For detailed optimization settings and strategies, see our [Optimization Guide](docs/optimization-guide.md).
 
 ## 🔐 Security
 

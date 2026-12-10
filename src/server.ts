@@ -11,25 +11,12 @@ import { healthCheck } from './middleware/health-check.js';
 import { DefaultAssetsService } from './services/default-assets.js';
 import { buildIsAllowed, uploadAuthMode, precheckUploadAuth, checkUploadBytes, InvalidUploadAuthConfigError, type IsAllowed, type UploadAuthMode, type UploadAuthPrecheckResult } from './upload-auth.js';
 import type { Request, Response, NextFunction } from 'express';
+import { publicBase, publicHostname, configuredPublicUrl, InvalidPublicUrlError } from './public-base.js';
 import { corsMiddleware, helmetMiddleware, apiRateLimiter, uploadRateLimiter, rejectForeignOrigin, requireAllowedContent, isValidCid, trustProxyFn, allowedOrigins, InvalidTrustProxyError } from './security.js';
 
 export interface AppServerOptions {
   /** Extra allowlist check for uploads, combined with UPLOAD_ALLOWED_PUBKEYS. */
   isAllowed?: IsAllowed;
-}
-
-/**
- * Base URL clients use to reach this server. Both the Blossom `server` tag and
- * the NIP-98 `u` tag are checked against it: PUBLIC_URL when set, otherwise the
- * request scheme and host (which follow the TRUST_PROXY setting).
- */
-function publicBase(req: Request): string {
-  const configured = process.env.PUBLIC_URL?.trim().replace(/\/+$/, '');
-  return configured || `${req.protocol}://${req.host ?? ''}`;
-}
-
-function publicHostname(base: string): string {
-  try { return new URL(base).hostname.toLowerCase(); } catch { return ''; }
 }
 
 export class AppServer {
@@ -44,6 +31,7 @@ export class AppServer {
   private constructor(options: AppServerOptions = {}) {
     // Read the auth settings first so a bad value stops startup before anything listens.
     this.authMode = uploadAuthMode();
+    const publicUrl = configuredPublicUrl(); // throws InvalidPublicUrlError on a bad value
     this.isAllowed = buildIsAllowed(options.isAllowed);
     this.app = express();
     this.server = new Server(this.app);
@@ -52,7 +40,7 @@ export class AppServer {
     if (this.authMode === 'off') {
       logger.warn('UPLOAD_AUTH=off: uploads are accepted without a signed Nostr auth event. Anyone who can reach this server can pin files to your IPFS node.');
     }
-    if (this.authMode === 'required' && !process.env.PUBLIC_URL?.trim()) {
+    if (this.authMode === 'required' && !publicUrl) {
       logger.warn('PUBLIC_URL is not set: NIP-98 URLs and Blossom server tags are compared with the request\'s Host header. Set PUBLIC_URL in production.');
     }
     this.ipfsService = IPFSService.getInstance();
@@ -160,6 +148,7 @@ export class AppServer {
   private precheckUploadAuth = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     if (this.authMode === 'off') return next();
     if (!req.get('authorization')) {
+      this.refuseBeforeBody(req, res);
       res.status(401).json({ error: 'Upload requires a signed Nostr auth event (Authorization: Nostr ...)' });
       return;
     }
@@ -172,12 +161,29 @@ export class AppServer {
       isAllowed: this.isAllowed,
     });
     if (!result.ok) {
+      this.refuseBeforeBody(req, res);
       res.status(result.status).json({ error: result.reason });
       return;
     }
     res.locals.uploadAuth = result;
     next();
   };
+
+  /**
+   * A refused upload is answered with `Connection: close` and its body is not
+   * read: the request stream is paused, and the socket is closed once the
+   * response has been flushed.
+   */
+  private refuseBeforeBody(req: Request, res: Response): void {
+    res.set('Connection', 'close');
+    req.pause();
+    res.once('finish', () => {
+      const socket = req.socket;
+      socket.end();
+      // Give the client a moment to read the response, then drop the connection.
+      setTimeout(() => socket.destroy(), 1000).unref();
+    });
+  }
 
   /** Match the prechecked auth event's hash against the uploaded bytes. */
   private requireUploadAuth = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
@@ -260,7 +266,7 @@ if (isMainModule()) {
   } catch (err) {
     if (err instanceof InvalidTrustProxyError) {
       console.error('nostr-ipfs-file-store: invalid TRUST_PROXY value');
-    } else if (err instanceof InvalidUploadAuthConfigError) {
+    } else if (err instanceof InvalidUploadAuthConfigError || err instanceof InvalidPublicUrlError) {
       console.error(`nostr-ipfs-file-store: ${err.message}`);
     } else {
       console.error(`nostr-ipfs-file-store: could not start server: ${(err as Error).message}`);

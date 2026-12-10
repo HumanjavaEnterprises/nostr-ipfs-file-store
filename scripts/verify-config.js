@@ -8,8 +8,7 @@ const { execSync } = require('child_process');
 const REQUIRED_ENV_VARS = [
   'NODE_ENV',
   'PORT',
-  'IPFS_API_URL',
-  'REDIS_URL'
+  'IPFS_API_URL'
 ];
 
 const REQUIRED_DIRS = [
@@ -87,21 +86,6 @@ async function main() {
     console.log('✅ IPFS connection OK');
   } catch (error) {
     console.error('❌ IPFS connection failed:', error.message);
-    process.exit(1);
-  }
-  console.log('');
-
-  // Check Redis connection
-  console.log('Checking Redis connection...');
-  try {
-    const redisUrl = process.env.REDIS_URL || 'redis://localhost:6379';
-    const redis = require('redis').createClient({ url: redisUrl });
-    await redis.connect();
-    await redis.ping();
-    await redis.quit();
-    console.log('✅ Redis connection OK');
-  } catch (error) {
-    console.error('❌ Redis connection failed:', error.message);
     process.exit(1);
   }
   console.log('');

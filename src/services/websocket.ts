@@ -5,6 +5,7 @@ import { IPFSService } from './ipfs.js';
 import { Server } from 'http';
 import { verifyUploadAuth, type IsAllowed, type UploadAuthMode } from '../upload-auth.js';
 import { IncomingMessage } from 'http';
+import { publicBase, publicHostname } from '../public-base.js';
 import { checkFileContent, getAllowedTypes, isOriginAllowed, wsLimits, MAX_FILE_SIZE, clientIp, requestProtocol, getUploadCounter } from '../security.js';
 
 export class WebSocketService {
@@ -70,7 +71,7 @@ export class WebSocketService {
       this.total++;
       this.perIp.set(ip, (this.perIp.get(ip) ?? 0) + 1);
       this.ipOf.set(ws, ip);
-      this.hostOf.set(ws, hostnameOf(process.env.PUBLIC_URL?.trim(), req.headers.host));
+      this.hostOf.set(ws, publicHostname(publicBase(req)));
       ws.once('close', () => {
         this.total--;
         const n = (this.perIp.get(ip) ?? 1) - 1;
@@ -258,12 +259,4 @@ export class WebSocketService {
       }
     }));
   }
-}
-
-/** Lowercase hostname from PUBLIC_URL, else from the Host header. */
-function hostnameOf(publicUrl: string | undefined, host: string | undefined): string {
-  if (publicUrl) {
-    try { return new URL(publicUrl).hostname.toLowerCase(); } catch { /* fall through */ }
-  }
-  try { return new URL(`http://${host ?? ''}`).hostname.toLowerCase(); } catch { return ''; }
 }
