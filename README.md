@@ -10,7 +10,7 @@ An open-source file store on IPFS, built to hold Nostr profile data and images. 
 
 ## Prerequisites
 
-- Node.js 20 or higher
+- Node.js 22.12 or higher
 - A running IPFS (Kubo) daemon with its RPC API reachable (default `127.0.0.1:5001`, set with `IPFS_API_HOST` and `IPFS_API_PORT`)
 - Nostr key pair (required)
   - `npub` (public key) for authentication

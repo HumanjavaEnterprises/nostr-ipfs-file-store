@@ -12,6 +12,7 @@ Uploads now need a signed Nostr auth event. To keep the old anonymous behaviour,
 and set `PUBLIC_URL` in production.
 
 ### Breaking
+- **Node.js 22.12 or newer is required** (`engines`). Node 20 is past end of life. CI now runs on Node 22, 24 and 26.
 - Uploads need a signed Nostr auth event by default, over HTTP (`POST /upload`) and over the
   WebSocket `upload` message. Without one the server answers `401`. To keep the old anonymous
   behaviour set `UPLOAD_AUTH=off`; the server then logs one warning at startup. Any value other
