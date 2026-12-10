@@ -4,6 +4,8 @@ import type { WebSocket } from 'ws';
 vi.mock('../src/services/ipfs.js', async () => (await import('./helpers/ipfs-mock.js')).ipfsMock);
 import { startServer, uploadFile, PNG, wsConnect } from './helpers/ipfs-mock.js';
 
+// These tests cover the transport hardening; upload auth is covered in upload-auth.test.ts.
+process.env.UPLOAD_AUTH = 'off';
 process.env.TRUST_PROXY = 'loopback';
 process.env.WS_MAX_CONNECTIONS_PER_IP = '2';
 process.env.WS_MAX_CONNECTIONS = '4';

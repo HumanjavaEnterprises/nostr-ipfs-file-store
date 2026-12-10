@@ -9,7 +9,28 @@ import { fileUploadMiddleware } from './middleware/file-upload.js';
 import { errorHandler } from './middleware/error-handler.js';
 import { healthCheck } from './middleware/health-check.js';
 import { DefaultAssetsService } from './services/default-assets.js';
+import { buildIsAllowed, uploadAuthMode, verifyUploadAuth, InvalidUploadAuthConfigError, type IsAllowed, type UploadAuthMode } from './upload-auth.js';
+import type { Request, Response, NextFunction } from 'express';
 import { corsMiddleware, helmetMiddleware, apiRateLimiter, uploadRateLimiter, rejectForeignOrigin, requireAllowedContent, isValidCid, trustProxyFn, allowedOrigins, InvalidTrustProxyError } from './security.js';
+
+export interface AppServerOptions {
+  /** Extra allowlist check for uploads, combined with UPLOAD_ALLOWED_PUBKEYS. */
+  isAllowed?: IsAllowed;
+}
+
+/** Base URL clients use to reach this server, for NIP-98 `u` tags. */
+function publicBase(req: Request): string {
+  const configured = process.env.PUBLIC_URL?.trim().replace(/\/+$/, '');
+  return configured || `${req.protocol}://${req.get('host') ?? ''}`;
+}
+
+function publicHostname(req: Request): string {
+  const configured = process.env.PUBLIC_URL?.trim();
+  if (configured) {
+    try { return new URL(configured).hostname.toLowerCase(); } catch { /* fall through */ }
+  }
+  return (req.hostname ?? '').toLowerCase();
+}
 
 export class AppServer {
   private static instance: AppServer;
@@ -17,19 +38,29 @@ export class AppServer {
   private server: Server;
   private wsService: WebSocketService;
   private ipfsService: IPFSService;
+  private authMode: UploadAuthMode;
+  private isAllowed: IsAllowed | undefined;
 
-  private constructor() {
+  private constructor(options: AppServerOptions = {}) {
+    // Read the auth settings first so a bad value stops startup before anything listens.
+    this.authMode = uploadAuthMode();
+    this.isAllowed = buildIsAllowed(options.isAllowed);
     this.app = express();
     this.server = new Server(this.app);
     this.wsService = WebSocketService.getInstance();
+    this.wsService.configureAuth(this.authMode, this.isAllowed);
+    if (this.authMode === 'off') {
+      logger.warn('UPLOAD_AUTH=off: uploads are accepted without a signed Nostr auth event. Anyone who can reach this server can pin files to your IPFS node.');
+    }
     this.ipfsService = IPFSService.getInstance();
     this.setupMiddleware();
     this.setupRoutes();
   }
 
-  static getInstance(): AppServer {
+  /** Options apply only to the first call, which creates the instance. */
+  static getInstance(options?: AppServerOptions): AppServer {
     if (!AppServer.instance) {
-      AppServer.instance = new AppServer();
+      AppServer.instance = new AppServer(options);
     }
     return AppServer.instance;
   }
@@ -52,7 +83,7 @@ export class AppServer {
 
   private setupRoutes(): void {
     // File upload endpoint
-    this.app.post('/upload', fileUploadMiddleware, requireAllowedContent, async (req, res) => {
+    this.app.post('/upload', this.requireAuthHeader, fileUploadMiddleware, this.requireUploadAuth, requireAllowedContent, async (req, res) => {
       try {
         const file = req.file;
         if (!file) {
@@ -119,6 +150,35 @@ export class AppServer {
     this.app.use(errorHandler);
   }
 
+  /** Refuse an upload with no Authorization header before the body is read. */
+  private requireAuthHeader = (req: Request, res: Response, next: NextFunction): void => {
+    if (this.authMode === 'off' || req.get('authorization')) return next();
+    res.status(401).json({ error: 'Upload requires a signed Nostr auth event (Authorization: Nostr ...)' });
+  };
+
+  /** Verify the auth event against the uploaded bytes, URL and method. */
+  private requireUploadAuth = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    if (this.authMode === 'off') return next();
+    if (!req.file) {
+      res.status(400).json({ error: 'No file provided' });
+      return;
+    }
+    const result = await verifyUploadAuth({
+      header: req.get('authorization'),
+      bytes: req.file.buffer,
+      url: publicBase(req) + req.originalUrl,
+      method: req.method,
+      serverDomain: publicHostname(req),
+      isAllowed: this.isAllowed,
+    });
+    if (!result.ok) {
+      res.status(result.status).json({ error: result.reason });
+      return;
+    }
+    res.locals.nostrPubkey = result.pubkey;
+    next();
+  };
+
   private async initialize(): Promise<void> {
     try {
       // Initialize default assets
@@ -179,6 +239,8 @@ if (isMainModule()) {
   } catch (err) {
     if (err instanceof InvalidTrustProxyError) {
       console.error('nostr-ipfs-file-store: invalid TRUST_PROXY value');
+    } else if (err instanceof InvalidUploadAuthConfigError) {
+      console.error(`nostr-ipfs-file-store: ${err.message}`);
     } else {
       console.error(`nostr-ipfs-file-store: could not start server: ${(err as Error).message}`);
     }

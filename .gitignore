@@ -10,8 +10,11 @@ yarn-error.log*
 .env.local
 .env.*.local
 
-# IPFS
+# IPFS repo directories (created at deploy time by `ipfs init`, never committed:
+# the repo config holds the node's private identity key)
 data/ipfs/
+.ipfs/
+deploy/.ipfs/
 
 # PM2
 .pm2/
@@ -32,10 +35,11 @@ logs/
 
 # Redis
 dump.rdb
+*.rdb
 
-# Keep dist directory for deployment
-# dist/
-# build/
+# Build output (built by `npm run build`, shipped in the npm tarball, not tracked)
+dist/
+build/
 
 # Local key profiles are never committed (scripts/setup-profile.js makes one)
 .keys/nostr_profile.json

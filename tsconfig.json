@@ -13,7 +13,7 @@
     "lib": ["ES2022", "DOM"],
     "types": ["node"],
     "resolveJsonModule": true,
-    "sourceMap": true
+    "sourceMap": false
   },
   "include": ["src/**/*"],
   "exclude": ["node_modules", "dist", "src/public", "**/*.test.ts", "**/*.spec.ts"]

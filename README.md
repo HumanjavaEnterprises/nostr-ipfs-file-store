@@ -6,7 +6,7 @@
 [![Node version](https://img.shields.io/node/v/nostr-ipfs-file-store)](https://nodejs.org)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg?style=flat-square)](http://makeapullrequest.com)
 
-An open-source file store on IPFS, built to hold Nostr profile data and images. Version 2.0.0 serves uploads and retrieval by CID over HTTP and WebSocket; the Nostr-authenticated profile routes are in the source but not mounted yet (see the CHANGELOG's Known gaps).
+An open-source file store on IPFS, built to hold Nostr profile data and images. It serves uploads and retrieval by CID over HTTP and WebSocket. Since 2.2.0 every upload must carry a signed Nostr auth event by default (see [Upload authentication](#upload-authentication)). The profile routes are not mounted.
 
 ## Prerequisites
 
@@ -136,7 +136,7 @@ See [Deployment Guide](docs/deployment-guide.md) for detailed instructions.
 │   ├── shutdown.sh        # Shutdown script
 │   └── startup.sh         # Production startup script
 ├── src/                   # Source code
-├── dist/                  # Compiled code
+├── dist/                  # Compiled code (built, not tracked in git)
 ├── docs/                  # Documentation
 └── test/                  # Test files
 ```
@@ -160,6 +160,11 @@ NODE_ENV=production
 
 # Security (see Security Considerations for defaults)
 ALLOWED_ORIGINS=https://app.example.com
+
+# Upload authentication (default: required)
+UPLOAD_AUTH=required
+UPLOAD_ALLOWED_PUBKEYS=          # optional, comma separated hex pubkeys
+PUBLIC_URL=https://files.example.com   # optional, the URL clients sign in NIP-98 events
 ```
 
 ### Health Monitoring
@@ -210,13 +215,78 @@ npm run pm2:stop
 
 These are the routes the server mounts:
 
-- `POST /upload` - upload a file (multipart field `file`, up to 10 MB); returns its IPFS CID
+- `POST /upload` - upload a file (multipart field `file`, up to 10 MB); returns its IPFS CID.
+  Needs an `Authorization: Nostr ...` header unless `UPLOAD_AUTH=off`
 - `GET /ipfs/:cid` - returns the gateway URL for a valid CID (400 for anything that is not a CID)
 - `GET /status` - IPFS node status
 - `GET /health` - service health
-- WebSocket on the same port - `upload` and `status` messages
+- WebSocket on the same port - `upload` and `status` messages. An `upload` message carries
+  `data.authorization` (the same `Nostr ...` value) unless `UPLOAD_AUTH=off`
 
-The profile routes in `src/routes` are not mounted by the server yet.
+The profile routes are not mounted by the server.
+
+## Upload authentication
+
+By default (`UPLOAD_AUTH=required`) the server accepts an upload only with a signed Nostr
+event in `Authorization: Nostr <base64 of the event JSON>`. Two event types work over HTTP:
+
+- **Blossom** (kind 24242, BUD-01): tags `["t","upload"]`, `["expiration","<unix seconds>"]`
+  and `["x","<sha256 hex of the file>"]`. If the event has `server` tags, one must match the
+  server's hostname.
+- **NIP-98** (kind 27235): tags `["u","<exact upload URL>"]`, `["method","POST"]` and
+  `["payload","<sha256 hex of the file>"]`. `created_at` must be within 60 seconds of the
+  server clock. Behind a proxy, set `PUBLIC_URL` to the base URL clients use so the `u` tag
+  can match.
+
+The server recomputes the event id, verifies the signature, requires lowercase hex, checks the
+time window, and hashes the uploaded file itself: the `x` or `payload` tag must equal that
+hash. The hash is of the file bytes, not of the multipart body. The WebSocket `upload` message
+accepts Blossom events only, in `data.authorization`.
+
+Missing or invalid auth gets `401` (over WebSocket, an error message with `code: 401`). To
+limit who may upload, set `UPLOAD_ALLOWED_PUBKEYS` to a comma separated list of hex pubkeys,
+or pass a hook when you embed the server; a valid event from any other key gets `403`:
+
+```js
+import { AppServer } from 'nostr-ipfs-file-store';
+
+const app = AppServer.getInstance({ isAllowed: async (pubkey) => myMembers.has(pubkey) });
+await app.start(3000);
+```
+
+When both are set, a key must pass both. `UPLOAD_AUTH=off` accepts anonymous uploads as
+before 2.2.0 and logs one warning at startup. Any other value stops the server at startup.
+
+The bundled page signs uploads with a NIP-07 browser extension (`window.nostr`). Without one it
+shows a message that the server only accepts signed uploads.
+
+Example client in Node (the key is generated at runtime here; use your own signer):
+
+```js
+import { generateKeyPair, finalizeEvent } from 'nostr-crypto-utils';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+
+const file = readFileSync('avatar.png');
+const kp = await generateKeyPair();
+const now = Math.floor(Date.now() / 1000);
+const x = createHash('sha256').update(file).digest('hex');
+const event = await finalizeEvent({
+  kind: 24242,
+  created_at: now,
+  tags: [['t', 'upload'], ['x', x], ['expiration', String(now + 60)]],
+  content: 'Upload avatar.png',
+}, kp.privateKey);
+
+const form = new FormData();
+form.append('file', new Blob([file]), 'avatar.png');
+const res = await fetch('http://127.0.0.1:3000/upload', {
+  method: 'POST',
+  body: form,
+  headers: { Authorization: 'Nostr ' + Buffer.from(JSON.stringify(event)).toString('base64') },
+});
+console.log(res.status, await res.json());
+```
 
 ## Nostr Integration
 
@@ -244,7 +314,10 @@ Keys can be:
 
 ## Security Considerations
 
-### What the server enforces (2.1.0)
+### What the server enforces (2.2.0)
+
+- **Upload authentication**: a signed Nostr event bound to the file is required by default.
+  See [Upload authentication](#upload-authentication).
 
 - **Security headers** from Helmet on every response, including a Content Security Policy.
   Scripts may only come from the server itself (no inline scripts, no script CDNs); styles
@@ -280,6 +353,9 @@ Keys can be:
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
+| `UPLOAD_AUTH` | `required` | `required` or `off`. `off` accepts anonymous uploads and logs a warning |
+| `UPLOAD_ALLOWED_PUBKEYS` | unset (any valid signer) | Comma separated hex pubkeys allowed to upload |
+| `PUBLIC_URL` | unset (request scheme and `Host`) | Base URL clients sign in NIP-98 `u` tags |
 | `ALLOWED_ORIGINS` | unset (same origin only) | Comma separated origins allowed by CORS and WebSocket |
 | `ALLOWED_FILE_TYPES` | `image/jpeg,image/png,image/gif,image/webp,application/pdf` | Allowed upload types, detected by content. Only these five can be detected |
 | `RATE_LIMIT_WINDOW_MS` | `60000` | Rate limit window in milliseconds |
@@ -302,8 +378,8 @@ Otherwise set the proxy's address or `loopback`. Values `false`, `0` and `no` me
 invalid value stops the server at startup with `nostr-ipfs-file-store: invalid TRUST_PROXY value`.
 `X-Forwarded-Proto` is used only when the direct peer is a trusted proxy.
 
-Not yet done: there is no authentication on uploads, and rate limits are kept in memory, so
-they reset on restart and are not shared between processes.
+Not yet done: rate limits are kept in memory, so they reset on restart and are not shared
+between processes.
 
 ### General advice
 

@@ -4,6 +4,42 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.2.0] - 2026-12-09
+
+### Breaking
+- Uploads need a signed Nostr auth event by default, over HTTP (`POST /upload`) and over the
+  WebSocket `upload` message. Without one the server answers `401`. To keep the old anonymous
+  behaviour set `UPLOAD_AUTH=off`; the server then logs one warning at startup. Any value other
+  than `required` or `off` stops the server at startup.
+
+### Security
+- Upload authentication with Blossom (kind 24242, BUD-01) and NIP-98 (kind 27235) events in
+  `Authorization: Nostr <base64 event>`. The server recomputes the event id, verifies the
+  signature, accepts only lowercase hex, checks expiration and clock skew, and requires the
+  `x` (Blossom) or `payload` (NIP-98) tag to equal the sha256 of the uploaded file. NIP-98
+  events must also match the exact request URL and method. The WebSocket channel accepts
+  Blossom events in `data.authorization`.
+- Optional upload allowlist: `UPLOAD_ALLOWED_PUBKEYS` (hex pubkeys) and an `isAllowed(pubkey)`
+  hook via `AppServer.getInstance({ isAllowed })`. A valid event from another key gets `403`.
+- The IPFS repo directory (`deploy/.ipfs/`) and `dump.rdb` are no longer tracked in git and are
+  ignored. The IPFS repo is created at deploy time by `ipfs init`.
+
+### Added
+- `PUBLIC_URL` sets the base URL used to match NIP-98 `u` tags behind a proxy.
+- The bundled page has an upload panel that signs with a NIP-07 extension (`window.nostr`) and
+  shows a plain message when none is installed. It uses no inline script.
+- Tests for refused unauthenticated uploads (HTTP and WebSocket), wrong hash, expired events,
+  wrong URL or method, an event reused with a different file, bad signatures, keys not on the
+  allowlist, and `UPLOAD_AUTH=off`.
+
+### Removed
+- The old unused auth and hardening modules (`src/middleware/auth.middleware.ts`,
+  `src/middleware/trusted-npubs.middleware.ts`, `src/services/trusted-npubs.ts`,
+  `src/middleware/file-validation.middleware.ts`, `src/routes/keys.ts`, `src/routes/upload.ts`,
+  `src/middleware.ts`, `src/schemas.ts`, `src/config/*`).
+- Source maps and modules the server does not load are no longer in the package. The build
+  compiles from `src/server.ts` only. `dist/` is no longer tracked in git.
+
 ## [2.1.0] - 2026-12-07
 
 ### Security

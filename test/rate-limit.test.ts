@@ -3,6 +3,8 @@ import { describe, it, expect, vi, beforeAll, afterAll } from 'vitest';
 vi.mock('../src/services/ipfs.js', async () => (await import('./helpers/ipfs-mock.js')).ipfsMock);
 import { startServer, PNG } from './helpers/ipfs-mock.js';
 
+// These tests cover the transport hardening; upload auth is covered in upload-auth.test.ts.
+process.env.UPLOAD_AUTH = 'off';
 process.env.RATE_LIMIT_MAX = '6';
 delete process.env.ALLOWED_ORIGINS;
 delete process.env.TRUST_PROXY;
