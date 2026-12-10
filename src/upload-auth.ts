@@ -10,7 +10,8 @@
  * `data.authorization`; only Blossom events are accepted there, because
  * NIP-98 describes an HTTP request.
  */
-import { BLOSSOM_AUTH_KIND, parseAuthHeader, verifyAuth, verifyBlossomAuth, type AuthResult } from './auth.js';
+import { BLOSSOM_AUTH_KIND, authCoversBlob, parseAuthHeader, verifyAuth, verifyBlossomAuth, type AuthResult, type AuthScheme, type SignedEvent } from './auth.js';
+import { logger } from './utils/logger.js';
 import { HEX64, sha256Hex } from './util.js';
 
 export type UploadAuthMode = 'required' | 'off';
@@ -55,9 +56,8 @@ export function buildIsAllowed(hook?: IsAllowed): IsAllowed | undefined {
   };
 }
 
-export interface UploadAuthRequest {
+export interface UploadAuthPrecheck {
   header: string | null | undefined;
-  bytes: Uint8Array;
   /** Absolute URL of the request, for NIP-98. Omit to accept Blossom only. */
   url?: string;
   method?: string;
@@ -67,32 +67,76 @@ export interface UploadAuthRequest {
   now?: number;
 }
 
-export type UploadAuthResult =
-  | { ok: true; pubkey: string }
-  | { ok: false; status: 400 | 401 | 403; reason: string };
+export interface UploadAuthRequest extends UploadAuthPrecheck {
+  bytes: Uint8Array;
+}
 
-/** Verify an upload authorization against the actual bytes. Never throws. */
-export async function verifyUploadAuth(req: UploadAuthRequest): Promise<UploadAuthResult> {
+export type UploadAuthFailure = { ok: false; status: 400 | 401 | 403 | 500; reason: string };
+
+export type UploadAuthResult = { ok: true; pubkey: string } | UploadAuthFailure;
+
+export type UploadAuthPrecheckResult =
+  | { ok: true; pubkey: string; scheme: AuthScheme; event: SignedEvent }
+  | UploadAuthFailure;
+
+/**
+ * Every check that does not need the uploaded bytes: header, kind, id,
+ * signature, time window, verb, server tag, NIP-98 URL and method, allowlist.
+ * The event must name a hash (x or payload tag); {@link checkUploadBytes}
+ * compares it once the body is read. Never throws.
+ */
+export async function precheckUploadAuth(req: UploadAuthPrecheck): Promise<UploadAuthPrecheckResult> {
+  let result: AuthResult;
   try {
-    const sha256 = await sha256Hex(req.bytes);
-    let result: AuthResult;
     if (req.url && req.method) {
       result = await verifyAuth(req.header, {
-        blossom: { verb: 'upload', sha256, serverDomain: req.serverDomain, now: req.now },
-        nip98: { url: req.url, method: req.method, payloadSha256: sha256, now: req.now },
+        blossom: { verb: 'upload', serverDomain: req.serverDomain, now: req.now },
+        nip98: { url: req.url, method: req.method, requirePayload: true, now: req.now },
       });
     } else {
       const event = parseAuthHeader(req.header);
       if (event && event.kind !== BLOSSOM_AUTH_KIND) {
         return { ok: false, status: 401, reason: 'auth event must be kind 24242' };
       }
-      result = await verifyBlossomAuth(req.header, { verb: 'upload', sha256, serverDomain: req.serverDomain, now: req.now });
+      result = await verifyBlossomAuth(req.header, { verb: 'upload', serverDomain: req.serverDomain, now: req.now });
     }
-    if (!result.ok) return result;
-    if (req.isAllowed && !(await req.isAllowed(result.pubkey))) {
-      return { ok: false, status: 403, reason: 'pubkey is not allowed to upload' };
+  } catch {
+    return { ok: false, status: 401, reason: 'invalid auth event' };
+  }
+  if (!result.ok) return result;
+  if (req.isAllowed) {
+    let allowed: boolean;
+    try {
+      allowed = (await req.isAllowed(result.pubkey)) === true;
+    } catch (err) {
+      logger.error('Upload allowlist hook failed:', err);
+      return { ok: false, status: 500, reason: 'upload authorization check failed' };
     }
-    return { ok: true, pubkey: result.pubkey };
+    if (!allowed) return { ok: false, status: 403, reason: 'pubkey is not allowed to upload' };
+  }
+  return result;
+}
+
+/** Compare a prechecked event's x (Blossom) or payload (NIP-98) tag with the bytes. */
+export async function checkUploadBytes(
+  auth: { scheme: AuthScheme; event: SignedEvent },
+  bytes: Uint8Array,
+): Promise<UploadAuthResult> {
+  const sha256 = await sha256Hex(bytes);
+  if (authCoversBlob(auth, sha256)) return { ok: true, pubkey: auth.event.pubkey };
+  return {
+    ok: false,
+    status: 401,
+    reason: auth.scheme === 'blossom' ? 'auth event x tag does not match the blob' : 'auth event payload tag does not match the body',
+  };
+}
+
+/** Verify an upload authorization against the actual bytes. Never throws. */
+export async function verifyUploadAuth(req: UploadAuthRequest): Promise<UploadAuthResult> {
+  const pre = await precheckUploadAuth(req);
+  if (!pre.ok) return pre;
+  try {
+    return await checkUploadBytes(pre, req.bytes);
   } catch {
     return { ok: false, status: 401, reason: 'invalid auth event' };
   }

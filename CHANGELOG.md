@@ -4,7 +4,12 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [2.2.0] - 2026-12-09
+## [3.0.0] - 2026-12-09
+
+### Upgrading from 2.x
+Uploads now need a signed Nostr auth event. To keep the old anonymous behaviour, set
+`UPLOAD_AUTH=off`. Otherwise sign uploads as described in the README (Upload authentication),
+and set `PUBLIC_URL` in production.
 
 ### Breaking
 - Uploads need a signed Nostr auth event by default, over HTTP (`POST /upload`) and over the
@@ -24,8 +29,16 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 - The IPFS repo directory (`deploy/.ipfs/`) and `dump.rdb` are no longer tracked in git and are
   ignored. The IPFS repo is created at deploy time by `ipfs init`.
 
+- Every auth check that does not need the file runs before the upload body is read. A request
+  that fails them is refused without reading the body; only the hash match runs afterwards.
+- If the `isAllowed` hook throws or rejects, the upload gets `500` with a generic error (code
+  `500` over WebSocket) and the error is logged. It is never treated as allowed.
+
 ### Added
-- `PUBLIC_URL` sets the base URL used to match NIP-98 `u` tags behind a proxy.
+- `PUBLIC_URL` sets the base URL for both NIP-98 `u` tags and Blossom `server` tags. Without
+  it both use the request scheme and host (following `TRUST_PROXY`), and the server logs a
+  startup warning when uploads require auth.
+- The bundled page adds a `server` tag for its own hostname to the events it signs.
 - The bundled page has an upload panel that signs with a NIP-07 extension (`window.nostr`) and
   shows a plain message when none is installed. It uses no inline script.
 - Tests for refused unauthenticated uploads (HTTP and WebSocket), wrong hash, expired events,
@@ -39,6 +52,14 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
   `src/middleware.ts`, `src/schemas.ts`, `src/config/*`).
 - Source maps and modules the server does not load are no longer in the package. The build
   compiles from `src/server.ts` only. `dist/` is no longer tracked in git.
+- Source modules the server never loaded (Redis, Supabase, metrics, health, expiration, quota,
+  rate limit and logger helpers under `src/services`, `src/routes`, `src/config.ts` and the
+  request logger middleware) and `scripts/init-assets.ts`. `startup.sh` no longer runs a
+  separate asset step; the server uploads the default avatar when it starts.
+- Runtime dependencies nothing imported: `@supabase/supabase-js`, `axios`, `dotenv`, `ioredis`,
+  `systeminformation`, `uuid`, `winston-daily-rotate-file` and `zod`. Redis is no longer
+  mentioned as a prerequisite.
+- `.keys/` is ignored by git.
 
 ## [2.1.0] - 2026-12-07
 

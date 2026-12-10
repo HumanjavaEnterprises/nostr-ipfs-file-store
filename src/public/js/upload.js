@@ -25,7 +25,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const event = await window.nostr.signEvent({
       kind: 24242,
       created_at: now,
-      tags: [['t', 'upload'], ['x', sha256], ['expiration', String(now + 300)]],
+      tags: [['t', 'upload'], ['x', sha256], ['expiration', String(now + 300)], ['server', location.hostname.toLowerCase()]],
       content: 'Upload ' + file.name,
     });
     return 'Nostr ' + toBase64(JSON.stringify(event));

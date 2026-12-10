@@ -9,7 +9,7 @@ import { fileUploadMiddleware } from './middleware/file-upload.js';
 import { errorHandler } from './middleware/error-handler.js';
 import { healthCheck } from './middleware/health-check.js';
 import { DefaultAssetsService } from './services/default-assets.js';
-import { buildIsAllowed, uploadAuthMode, verifyUploadAuth, InvalidUploadAuthConfigError, type IsAllowed, type UploadAuthMode } from './upload-auth.js';
+import { buildIsAllowed, uploadAuthMode, precheckUploadAuth, checkUploadBytes, InvalidUploadAuthConfigError, type IsAllowed, type UploadAuthMode, type UploadAuthPrecheckResult } from './upload-auth.js';
 import type { Request, Response, NextFunction } from 'express';
 import { corsMiddleware, helmetMiddleware, apiRateLimiter, uploadRateLimiter, rejectForeignOrigin, requireAllowedContent, isValidCid, trustProxyFn, allowedOrigins, InvalidTrustProxyError } from './security.js';
 
@@ -18,18 +18,18 @@ export interface AppServerOptions {
   isAllowed?: IsAllowed;
 }
 
-/** Base URL clients use to reach this server, for NIP-98 `u` tags. */
+/**
+ * Base URL clients use to reach this server. Both the Blossom `server` tag and
+ * the NIP-98 `u` tag are checked against it: PUBLIC_URL when set, otherwise the
+ * request scheme and host (which follow the TRUST_PROXY setting).
+ */
 function publicBase(req: Request): string {
   const configured = process.env.PUBLIC_URL?.trim().replace(/\/+$/, '');
-  return configured || `${req.protocol}://${req.get('host') ?? ''}`;
+  return configured || `${req.protocol}://${req.host ?? ''}`;
 }
 
-function publicHostname(req: Request): string {
-  const configured = process.env.PUBLIC_URL?.trim();
-  if (configured) {
-    try { return new URL(configured).hostname.toLowerCase(); } catch { /* fall through */ }
-  }
-  return (req.hostname ?? '').toLowerCase();
+function publicHostname(base: string): string {
+  try { return new URL(base).hostname.toLowerCase(); } catch { return ''; }
 }
 
 export class AppServer {
@@ -51,6 +51,9 @@ export class AppServer {
     this.wsService.configureAuth(this.authMode, this.isAllowed);
     if (this.authMode === 'off') {
       logger.warn('UPLOAD_AUTH=off: uploads are accepted without a signed Nostr auth event. Anyone who can reach this server can pin files to your IPFS node.');
+    }
+    if (this.authMode === 'required' && !process.env.PUBLIC_URL?.trim()) {
+      logger.warn('PUBLIC_URL is not set: NIP-98 URLs and Blossom server tags are compared with the request\'s Host header. Set PUBLIC_URL in production.');
     }
     this.ipfsService = IPFSService.getInstance();
     this.setupMiddleware();
@@ -83,7 +86,7 @@ export class AppServer {
 
   private setupRoutes(): void {
     // File upload endpoint
-    this.app.post('/upload', this.requireAuthHeader, fileUploadMiddleware, this.requireUploadAuth, requireAllowedContent, async (req, res) => {
+    this.app.post('/upload', this.precheckUploadAuth, fileUploadMiddleware, this.requireUploadAuth, requireAllowedContent, async (req, res) => {
       try {
         const file = req.file;
         if (!file) {
@@ -150,27 +153,45 @@ export class AppServer {
     this.app.use(errorHandler);
   }
 
-  /** Refuse an upload with no Authorization header before the body is read. */
-  private requireAuthHeader = (req: Request, res: Response, next: NextFunction): void => {
-    if (this.authMode === 'off' || req.get('authorization')) return next();
-    res.status(401).json({ error: 'Upload requires a signed Nostr auth event (Authorization: Nostr ...)' });
+  /**
+   * Run every auth check that does not need the file before multer reads the
+   * body, so a refused request is answered without reading its upload.
+   */
+  private precheckUploadAuth = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    if (this.authMode === 'off') return next();
+    if (!req.get('authorization')) {
+      res.status(401).json({ error: 'Upload requires a signed Nostr auth event (Authorization: Nostr ...)' });
+      return;
+    }
+    const base = publicBase(req);
+    const result = await precheckUploadAuth({
+      header: req.get('authorization'),
+      url: base + req.originalUrl,
+      method: req.method,
+      serverDomain: publicHostname(base),
+      isAllowed: this.isAllowed,
+    });
+    if (!result.ok) {
+      res.status(result.status).json({ error: result.reason });
+      return;
+    }
+    res.locals.uploadAuth = result;
+    next();
   };
 
-  /** Verify the auth event against the uploaded bytes, URL and method. */
+  /** Match the prechecked auth event's hash against the uploaded bytes. */
   private requireUploadAuth = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     if (this.authMode === 'off') return next();
     if (!req.file) {
       res.status(400).json({ error: 'No file provided' });
       return;
     }
-    const result = await verifyUploadAuth({
-      header: req.get('authorization'),
-      bytes: req.file.buffer,
-      url: publicBase(req) + req.originalUrl,
-      method: req.method,
-      serverDomain: publicHostname(req),
-      isAllowed: this.isAllowed,
-    });
+    const pre = res.locals.uploadAuth as UploadAuthPrecheckResult | undefined;
+    if (!pre?.ok) {
+      res.status(401).json({ error: 'invalid auth event' });
+      return;
+    }
+    const result = await checkUploadBytes(pre, req.file.buffer);
     if (!result.ok) {
       res.status(result.status).json({ error: result.reason });
       return;

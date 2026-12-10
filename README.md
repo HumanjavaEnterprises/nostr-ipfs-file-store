@@ -6,13 +6,12 @@
 [![Node version](https://img.shields.io/node/v/nostr-ipfs-file-store)](https://nodejs.org)
 [![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg?style=flat-square)](http://makeapullrequest.com)
 
-An open-source file store on IPFS, built to hold Nostr profile data and images. It serves uploads and retrieval by CID over HTTP and WebSocket. Since 2.2.0 every upload must carry a signed Nostr auth event by default (see [Upload authentication](#upload-authentication)). The profile routes are not mounted.
+An open-source file store on IPFS, built to hold Nostr profile data and images. It serves uploads and retrieval by CID over HTTP and WebSocket. Since 3.0.0 every upload must carry a signed Nostr auth event by default (see [Upload authentication](#upload-authentication)). The profile routes are not mounted.
 
 ## Prerequisites
 
 - Node.js 20 or higher
 - A running IPFS (Kubo) daemon with its RPC API reachable (default `127.0.0.1:5001`, set with `IPFS_API_HOST` and `IPFS_API_PORT`)
-- Redis server (optional; only the Redis-backed helpers use it, the core upload server starts without it)
 - Nostr key pair (required)
   - `npub` (public key) for authentication
   - `nsec` (private key) for signing updates
@@ -51,15 +50,6 @@ We believe in the power of open collaboration and transparency. This project aim
 # Clone the repository
 git clone https://github.com/HumanjavaEnterprises/nostr-ipfs-file-store.git
 cd nostr-ipfs-file-store
-
-# Install Redis (if not already installed)
-# On macOS:
-brew install redis
-brew services start redis
-# On Linux:
-sudo apt-get update
-sudo apt-get install redis-server
-sudo systemctl start redis-server
 
 # Install dependencies
 npm install
@@ -181,15 +171,6 @@ The server answers two status endpoints:
 git clone https://github.com/HumanjavaEnterprises/nostr-ipfs-file-store.git
 cd nostr-ipfs-file-store
 
-# Install Redis (if not already installed)
-# On macOS:
-brew install redis
-brew services start redis
-# On Linux:
-sudo apt-get update
-sudo apt-get install redis-server
-sudo systemctl start redis-server
-
 # Install dependencies
 npm install
 
@@ -235,8 +216,20 @@ event in `Authorization: Nostr <base64 of the event JSON>`. Two event types work
   server's hostname.
 - **NIP-98** (kind 27235): tags `["u","<exact upload URL>"]`, `["method","POST"]` and
   `["payload","<sha256 hex of the file>"]`. `created_at` must be within 60 seconds of the
-  server clock. Behind a proxy, set `PUBLIC_URL` to the base URL clients use so the `u` tag
-  can match.
+  server clock.
+
+Both event types are checked against one base URL: `PUBLIC_URL` when set, otherwise the request
+scheme and `Host` header (which follow `TRUST_PROXY`). Production deployments should set
+`PUBLIC_URL` to the base URL clients use; without it the server logs a startup warning.
+
+An auth event can be reused until it expires, for the same file bytes only. A Blossom event
+without a `server` tag is accepted by any server; add a `server` tag to bind it to one. The
+bundled page adds a `server` tag for its own hostname.
+
+Every check that does not need the file (header, signature, time window, tags, URL, method and
+allowlist) runs before the upload body is read; a request that fails them is refused without
+reading the body. If the `isAllowed` hook throws or rejects, the upload gets `500` (over
+WebSocket, `code: 500`) and the error is logged.
 
 The server recomputes the event id, verifies the signature, requires lowercase hex, checks the
 time window, and hashes the uploaded file itself: the `x` or `payload` tag must equal that
@@ -255,7 +248,7 @@ await app.start(3000);
 ```
 
 When both are set, a key must pass both. `UPLOAD_AUTH=off` accepts anonymous uploads as
-before 2.2.0 and logs one warning at startup. Any other value stops the server at startup.
+in 2.x and logs one warning at startup. Any other value stops the server at startup.
 
 The bundled page signs uploads with a NIP-07 browser extension (`window.nostr`). Without one it
 shows a message that the server only accepts signed uploads.
@@ -314,7 +307,7 @@ Keys can be:
 
 ## Security Considerations
 
-### What the server enforces (2.2.0)
+### What the server enforces (3.0.0)
 
 - **Upload authentication**: a signed Nostr event bound to the file is required by default.
   See [Upload authentication](#upload-authentication).
@@ -355,7 +348,7 @@ Keys can be:
 | --- | --- | --- |
 | `UPLOAD_AUTH` | `required` | `required` or `off`. `off` accepts anonymous uploads and logs a warning |
 | `UPLOAD_ALLOWED_PUBKEYS` | unset (any valid signer) | Comma separated hex pubkeys allowed to upload |
-| `PUBLIC_URL` | unset (request scheme and `Host`) | Base URL clients sign in NIP-98 `u` tags |
+| `PUBLIC_URL` | unset (request scheme and `Host`) | Base URL for NIP-98 `u` tags and Blossom `server` tags. Set it in production |
 | `ALLOWED_ORIGINS` | unset (same origin only) | Comma separated origins allowed by CORS and WebSocket |
 | `ALLOWED_FILE_TYPES` | `image/jpeg,image/png,image/gif,image/webp,application/pdf` | Allowed upload types, detected by content. Only these five can be detected |
 | `RATE_LIMIT_WINDOW_MS` | `60000` | Rate limit window in milliseconds |

@@ -130,23 +130,12 @@ setup_logs() {
     find "$PROJECT_ROOT/logs" -name "*.gz" -mtime +15 -exec rm {} \;
 }
 
-# Function to initialize default assets
+# Function to build the project. The server uploads the default avatar to
+# IPFS itself when it starts, so there is no separate asset step.
 initialize_assets() {
-    echo -e "${GREEN}Initializing default assets...${NC}"
+    echo -e "${GREEN}Building project...${NC}"
     cd "$PROJECT_ROOT"
-    
-    # Build the project if needed
-    echo -e "${YELLOW}Building project...${NC}"
     npm run build
-    
-    # Run the asset initialization with the correct environment
-    echo -e "${GREEN}Running asset initialization in $ENVIRONMENT mode...${NC}"
-    if NODE_ENV=$ENVIRONMENT node --experimental-specifier-resolution=node dist/scripts/init-assets.js; then
-        echo -e "${GREEN}✅ Default assets initialized successfully${NC}"
-    else
-        echo -e "${RED}❌ Failed to initialize default assets${NC}"
-        exit 1
-    fi
 }
 
 # Function to start services

@@ -41,6 +41,6 @@ dump.rdb
 dist/
 build/
 
-# Local key profiles are never committed (scripts/setup-profile.js makes one)
-.keys/nostr_profile.json
+# Local key files are never committed (scripts/setup-profile.js writes here)
+.keys/
 .env.production
