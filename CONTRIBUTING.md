@@ -1,77 +1,59 @@
-# Contributing to IPFS Profile Store
+# Contributing to nostr-ipfs-file-store
 
-We love your input! We want to make contributing to IPFS Profile Store as easy and transparent as possible, whether it's:
+Thank you for considering a contribution.
 
-- Reporting a bug
-- Discussing the current state of the code
-- Submitting a fix
-- Proposing new features
-- Becoming a maintainer
+## Code of Conduct
 
-## We Develop with Github
-We use Github to host code, to track issues and feature requests, as well as accept pull requests.
+Everyone taking part in this project is expected to follow the
+[Code of Conduct](CODE_OF_CONDUCT.md).
 
-## Pull Requests
-1. Fork the repo and create your branch from `main`.
-2. If you've added code that should be tested, add tests.
-3. If you've changed APIs, update the documentation.
-4. Ensure the test suite passes.
-5. Make sure your code lints.
-6. Issue that pull request!
+## Reporting security issues
 
-## Any contributions you make will be under the MIT Software License
-In short, when you submit code changes, your submissions are understood to be under the same [MIT License](http://choosealicense.com/licenses/mit/) that covers the project. Feel free to contact the maintainers if that's a concern.
+Never report a vulnerability in a public issue. Use a private advisory:
+https://github.com/HumanjavaEnterprises/nostr-ipfs-file-store/security/advisories/new
 
-## Report bugs using Github's [issue tracker](https://github.com/HumanjavaEnterprises/ipfs-profile-store/issues)
-We use GitHub issues to track public bugs. Report a bug by [opening a new issue](https://github.com/HumanjavaEnterprises/ipfs-profile-store/issues/new); it's that easy!
+## Reporting bugs and suggesting features
 
-## Write bug reports with detail, background, and sample code
+Use the issue templates at
+https://github.com/HumanjavaEnterprises/nostr-ipfs-file-store/issues/new/choose and search the
+existing issues first. A good report includes a clear title, exact steps to
+reproduce, a minimal code example, what you expected and what happened, and your
+runtime and package version.
 
-**Great Bug Reports** tend to have:
+## Development setup
 
-- A quick summary and/or background
-- Steps to reproduce
-  - Be specific!
-  - Give sample code if you can.
-- What you expected would happen
-- What actually happens
-- Notes (possibly including why you think this might be happening, or stuff you tried that didn't work)
+Requirements: Node.js 24.24 or newer (`.nvmrc` pins 24).
 
-## Development Process
+```bash
+git clone https://github.com/<your-username>/nostr-ipfs-file-store.git
+cd nostr-ipfs-file-store
+nvm use
+npm install
+```
 
-1. Create a feature branch from `main`
-2. Write your changes
-3. Update documentation
-4. Create tests if applicable
-5. Submit a pull request
+## Before opening a pull request
 
-## Coding Style
+Run these and make sure they pass:
 
-* Use 2 spaces for indentation
-* Use camelCase for variables and functions
-* Use PascalCase for classes
-* Add comments for complex logic
-* Follow ESLint rules
+```bash
+npm test
+npm run build
+```
 
-## Documentation
+## Pull requests
 
-* Update README.md with any new features
-* Document all functions and classes
-* Include examples for new features
-* Update API documentation
+1. Fork the repo and branch from `main`.
+2. Keep each change focused, and add or update tests.
+3. Update README.md and CHANGELOG.md when behavior changes.
+4. Fill in the pull request template.
 
-## Testing
+## Style
 
-* Write unit tests for new features
-* Ensure all tests pass before submitting PR
-* Include both positive and negative test cases
-
-## Community
-
-* Be respectful and inclusive
-* Help others with their questions
-* Share knowledge and experiences
-* Follow the code of conduct
+- TypeScript, following the existing code style.
+- JSDoc on public APIs.
+- Prefer zero new runtime dependencies. This family uses its own Nostr libraries,
+  not `nostr-tools`.
 
 ## License
-By contributing, you agree that your contributions will be licensed under its MIT License.
+
+By contributing, you agree that your contributions are licensed under the MIT License.
