@@ -4,11 +4,9 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [3.0.0] - 2026-12-15
 
-- Minimum Node.js is now 24.24.0 (Node security release 2026-12-07). Tested locally on Node 24 and 26.
-
-## [3.0.0] - 2026-12-09
+- Minimum Node.js is now 24.24.0 (Node security release 2026-12-07).
 
 ### Upgrading from 2.x
 Uploads now need a signed Nostr auth event. To keep the old anonymous behaviour, set
@@ -16,7 +14,7 @@ Uploads now need a signed Nostr auth event. To keep the old anonymous behaviour,
 and set `PUBLIC_URL` in production.
 
 ### Breaking
-- **Node.js 22.12 or newer is required** (`engines`). Node 20 is past end of life. CI now runs on Node 22, 24 and 26.
+- **Node.js 22.12 or newer is required** (`engines`). Node 20 is past end of life.
 - Uploads need a signed Nostr auth event by default, over HTTP (`POST /upload`) and over the
   WebSocket `upload` message. Without one the server answers `401`. To keep the old anonymous
   behaviour set `UPLOAD_AUTH=off`; the server then logs one warning at startup. Any value other
