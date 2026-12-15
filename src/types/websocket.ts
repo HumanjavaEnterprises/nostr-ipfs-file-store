@@ -8,6 +8,8 @@ export interface WSMessage {
     file?: Buffer;
     metadata?: any;
     cid?: string;
+    /** `Nostr <base64 kind 24242 event>`, required unless UPLOAD_AUTH=off. */
+    authorization?: string;
   };
 }
 

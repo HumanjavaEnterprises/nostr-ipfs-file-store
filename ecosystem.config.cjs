@@ -1,23 +1,5 @@
 module.exports = {
   apps: [{
-    name: 'redis-server',
-    script: '/usr/local/bin/redis-server',
-    interpreter: 'none',
-    cwd: './',
-    time: true,
-    log_date_format: 'YYYY-MM-DD HH:mm:ss Z',
-    combine_logs: true,
-    merge_logs: true,
-    error_file: './logs/redis-error.log',
-    out_file: './logs/redis-out.log',
-    autorestart: true,
-    max_restarts: 5,
-    restart_delay: 5000,
-    log_rotate_interval: '1d',
-    log_rotate_max_size: '10M',
-    log_rotate_keep: 15
-  },
-  {
     name: 'ipfs-daemon',
     script: 'ipfs',
     args: 'daemon --enable-gc',

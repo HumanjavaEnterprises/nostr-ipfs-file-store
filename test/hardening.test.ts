@@ -5,6 +5,8 @@ vi.mock('../src/services/ipfs.js', async () => (await import('./helpers/ipfs-moc
 import { startServer, uploadFile, PNG, pngOfSize } from './helpers/ipfs-mock.js';
 import { isValidCid, detectFileType, normalizeOrigin, allowedOrigins } from '../src/security.js';
 
+// These tests cover the transport hardening; upload auth is covered in upload-auth.test.ts.
+process.env.UPLOAD_AUTH = 'off';
 process.env.ALLOWED_ORIGINS = 'HTTPS://Allowed.Example/, not a url';
 delete process.env.RATE_LIMIT_MAX;
 

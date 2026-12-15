@@ -1,13 +1,13 @@
 {
   "name": "nostr-ipfs-file-store",
-  "version": "2.1.0",
+  "version": "3.0.0",
   "description": "IPFS file and profile store server with Nostr signature auth",
   "main": "dist/server.js",
   "type": "module",
   "scripts": {
     "clean": "rimraf dist",
     "prebuild": "npm run clean",
-    "build": "tsc && npm run copy-public",
+    "build": "tsc -p tsconfig.build.json && npm run copy-public",
     "copy-public": "node -e \"const fs=require('fs');fs.rmSync('dist/public',{recursive:true,force:true});for(const x of ['index.html','css','js'])fs.cpSync('src/public/'+x,'dist/public/'+x,{recursive:true})\"",
     "start": "node dist/server.js",
     "start:dev": "NODE_ENV=development node dist/server.js",
@@ -26,28 +26,20 @@
   "author": "",
   "license": "MIT",
   "dependencies": {
-    "@supabase/supabase-js": "^2.120.0",
-    "axios": "^1.22.0",
     "cors": "^2.8.6",
-    "dotenv": "^18.0.10",
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.5",
     "helmet": "^8.3.0",
-    "ioredis": "^6.1.1",
     "kubo-rpc-client": "^7.1.0",
     "multer": "^2.5.0",
     "multiformats": "^14.0.8",
     "nostr-crypto-utils": "^0.9.3",
     "proxy-addr": "^2.0.8",
-    "systeminformation": "^5.33.32",
-    "uuid": "^14.0.3",
     "winston": "^3.19.0",
-    "winston-daily-rotate-file": "^5.0.0",
-    "ws": "^8.23.1",
-    "zod": "^4.6.7"
+    "ws": "^8.23.1"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.12.0"
   },
   "devDependencies": {
     "@types/cors": "^2.8.19",
@@ -70,11 +62,12 @@
   "types": "dist/server.d.ts",
   "files": [
     "dist",
+    "!dist/**/*.map",
     "README.md",
     "CHANGELOG.md",
     "LICENSE",
-    "config/assets",
-    "SECURITY.md"
+    "SECURITY.md",
+    "config/assets"
   ],
   "repository": {
     "type": "git",

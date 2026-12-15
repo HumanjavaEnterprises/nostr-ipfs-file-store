@@ -3,7 +3,9 @@ import { logger } from '../utils/logger.js';
 import { ExtendedWebSocket, WSMessage } from '../types/websocket.js';
 import { IPFSService } from './ipfs.js';
 import { Server } from 'http';
+import { verifyUploadAuth, type IsAllowed, type UploadAuthMode } from '../upload-auth.js';
 import { IncomingMessage } from 'http';
+import { publicBase, publicHostname } from '../public-base.js';
 import { checkFileContent, getAllowedTypes, isOriginAllowed, wsLimits, MAX_FILE_SIZE, clientIp, requestProtocol, getUploadCounter } from '../security.js';
 
 export class WebSocketService {
@@ -15,6 +17,9 @@ export class WebSocketService {
   private total = 0;
   private perIp = new Map<string, number>();
   private ipOf = new WeakMap<WebSocket, string>();
+  private hostOf = new WeakMap<WebSocket, string>();
+  private authMode: UploadAuthMode = 'required';
+  private isAllowed: IsAllowed | undefined;
 
   private constructor() {
     this.ipfsService = IPFSService.getInstance();
@@ -25,6 +30,11 @@ export class WebSocketService {
       WebSocketService.instance = new WebSocketService();
     }
     return WebSocketService.instance;
+  }
+
+  configureAuth(mode: UploadAuthMode, isAllowed?: IsAllowed): void {
+    this.authMode = mode;
+    this.isAllowed = isAllowed;
   }
 
   initialize(server: Server): void {
@@ -61,6 +71,7 @@ export class WebSocketService {
       this.total++;
       this.perIp.set(ip, (this.perIp.get(ip) ?? 0) + 1);
       this.ipOf.set(ws, ip);
+      this.hostOf.set(ws, publicHostname(publicBase(req)));
       ws.once('close', () => {
         this.total--;
         const n = (this.perIp.get(ip) ?? 1) - 1;
@@ -184,6 +195,18 @@ export class WebSocketService {
     if (file.length > MAX_FILE_SIZE) {
       this.sendError(ws, 'File too large. Maximum size is 10MB');
       return;
+    }
+    if (this.authMode === 'required') {
+      const auth = await verifyUploadAuth({
+        header: typeof message.data.authorization === 'string' ? message.data.authorization : undefined,
+        bytes: file,
+        serverDomain: this.hostOf.get(ws),
+        isAllowed: this.isAllowed,
+      });
+      if (!auth.ok) {
+        ws.send(JSON.stringify({ type: 'error', data: { message: auth.reason, code: auth.status } }));
+        return;
+      }
     }
     if (!checkFileContent(file)) {
       ws.send(JSON.stringify({

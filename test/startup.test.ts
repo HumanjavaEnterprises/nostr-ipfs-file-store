@@ -53,6 +53,20 @@ describe.skipIf(!existsSync(entry))('startup (built server)', () => {
     expect(r.err().trim()).toBe('nostr-ipfs-file-store: invalid TRUST_PROXY value');
   }, 20000);
 
+  it('exits 1 with one clear line for an invalid UPLOAD_AUTH value', async () => {
+    const r = run(await freePort(), { UPLOAD_AUTH: 'maybe' });
+    const code = await new Promise<number | null>((res) => r.child.on('exit', res));
+    expect(code).toBe(1);
+    expect(r.err().trim()).toBe('nostr-ipfs-file-store: UPLOAD_AUTH must be "required" or "off"');
+  }, 20000);
+
+  it.each(['ftp://files.example.com', 'files.example.com', 'not a url'])('exits 1 with one clear line for PUBLIC_URL %s', async (v) => {
+    const r = run(await freePort(), { PUBLIC_URL: v });
+    const code = await new Promise<number | null>((res) => r.child.on('exit', res));
+    expect(code).toBe(1);
+    expect(r.err().trim()).toBe('nostr-ipfs-file-store: PUBLIC_URL must be an http(s) URL');
+  }, 20000);
+
   it('serves the bundled page wherever it is started from, under a CSP with no inline scripts', async () => {
     const port = await freePort();
     const r = run(port, {}, tmpdir());
@@ -65,6 +79,7 @@ describe.skipIf(!existsSync(entry))('startup (built server)', () => {
     const csp = res.headers.get('content-security-policy') || '';
     const pageCss = await fetch(`http://127.0.0.1:${port}/css/page.css`);
     const appJs = await (await fetch(`http://127.0.0.1:${port}/js/app.js`)).text();
+    const uploadJs = await fetch(`http://127.0.0.1:${port}/js/upload.js`);
     r.child.kill('SIGTERM');
     await new Promise((res2) => r.child.on('exit', res2));
     expect(res.status).toBe(200);
@@ -76,6 +91,8 @@ describe.skipIf(!existsSync(entry))('startup (built server)', () => {
     expect(pageCss.status).toBe(200);
     expect(body).not.toMatch(/<style|style="/);
     expect(appJs).not.toMatch(/style="/);
+    expect(uploadJs.status).toBe(200);
+    expect(body).toContain('src="/js/upload.js"');
     const js = await Promise.resolve(body.match(/src="(\/js\/[^"]+)"/g) || []);
     expect(js.length).toBeGreaterThan(0);
   }, 20000);

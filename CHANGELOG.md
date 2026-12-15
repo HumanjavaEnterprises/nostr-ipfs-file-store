@@ -4,6 +4,75 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [3.0.0] - 2026-12-09
+
+### Upgrading from 2.x
+Uploads now need a signed Nostr auth event. To keep the old anonymous behaviour, set
+`UPLOAD_AUTH=off`. Otherwise sign uploads as described in the README (Upload authentication),
+and set `PUBLIC_URL` in production.
+
+### Breaking
+- **Node.js 22.12 or newer is required** (`engines`). Node 20 is past end of life. CI now runs on Node 22, 24 and 26.
+- Uploads need a signed Nostr auth event by default, over HTTP (`POST /upload`) and over the
+  WebSocket `upload` message. Without one the server answers `401`. To keep the old anonymous
+  behaviour set `UPLOAD_AUTH=off`; the server then logs one warning at startup. Any value other
+  than `required` or `off` stops the server at startup.
+- A `PUBLIC_URL` that is not an http(s) URL stops the server at startup with one clear line.
+
+### Security
+- Upload authentication with Blossom (kind 24242, BUD-01) and NIP-98 (kind 27235) events in
+  `Authorization: Nostr <base64 event>`. The server recomputes the event id, verifies the
+  signature, accepts only lowercase hex, checks expiration and clock skew, and requires the
+  `x` (Blossom) or `payload` (NIP-98) tag to equal the sha256 of the uploaded file. NIP-98
+  events must also match the exact request URL and method. The WebSocket channel accepts
+  Blossom events in `data.authorization`.
+- Optional upload allowlist: `UPLOAD_ALLOWED_PUBKEYS` (hex pubkeys) and an `isAllowed(pubkey)`
+  hook via `AppServer.getInstance({ isAllowed })`. A valid event from another key gets `403`.
+- The IPFS repo directory (`deploy/.ipfs/`) and `dump.rdb` are no longer tracked in git and are
+  ignored. The IPFS repo is created at deploy time by `ipfs init`.
+
+- Every auth check that does not need the file runs before the upload body is read. A request
+  that fails them is refused without reading the body; only the hash match runs afterwards.
+  The refusal is sent with `Connection: close` and the connection is closed once it has been
+  sent, so the client cannot keep streaming the declared body.
+- If the `isAllowed` hook throws or rejects, the upload gets `500` with a generic error (code
+  `500` over WebSocket) and the error is logged. It is never treated as allowed. Only a hook
+  result of exactly `true` allows an upload, also when `UPLOAD_ALLOWED_PUBKEYS` is set.
+
+### Added
+- `PUBLIC_URL` sets the base URL for both NIP-98 `u` tags and Blossom `server` tags. Without
+  it both use the request scheme and host (following `TRUST_PROXY`), and the server logs a
+  startup warning when uploads require auth. HTTP and WebSocket uploads derive the base
+  from the same function. `PUBLIC_URL` is normalised (lowercase host, no default port, no
+  trailing slash), and the scheme and host of a NIP-98 `u` tag are compared after the same
+  normalisation; the path and query must still match exactly.
+- The bundled page adds a `server` tag for its own hostname to the events it signs.
+- The bundled page has an upload panel that signs with a NIP-07 extension (`window.nostr`) and
+  shows a plain message when none is installed. It uses no inline script.
+- Tests for refused unauthenticated uploads (HTTP and WebSocket), wrong hash, expired events,
+  wrong URL or method, an event reused with a different file, bad signatures, keys not on the
+  allowlist, and `UPLOAD_AUTH=off`.
+
+### Removed
+- The old unused auth and hardening modules (`src/middleware/auth.middleware.ts`,
+  `src/middleware/trusted-npubs.middleware.ts`, `src/services/trusted-npubs.ts`,
+  `src/middleware/file-validation.middleware.ts`, `src/routes/keys.ts`, `src/routes/upload.ts`,
+  `src/middleware.ts`, `src/schemas.ts`, `src/config/*`).
+- Source maps and modules the server does not load are no longer in the package. The build
+  compiles from `src/server.ts` only. `dist/` is no longer tracked in git.
+- Source modules the server never loaded (Redis, Supabase, metrics, health, expiration, quota,
+  rate limit and logger helpers under `src/services`, `src/routes`, `src/config.ts` and the
+  request logger middleware) and `scripts/init-assets.ts`. `startup.sh` no longer runs a
+  separate asset step; the server uploads the default avatar when it starts.
+- Runtime dependencies nothing imported: `@supabase/supabase-js`, `axios`, `dotenv`, `ioredis`,
+  `systeminformation`, `uuid`, `winston-daily-rotate-file` and `zod`.
+- Redis: the README, `scripts/startup.sh`, `scripts/shutdown.sh`, `ecosystem.config.cjs`,
+  `deploy/scripts/config.sh` and `scripts/verify-config.js` no longer start, install or check it.
+- README feature claims for features the server does not have (file expiration, storage quotas,
+  metrics collection) and the developer page `src/public/metrics.html`, which called a route
+  that no longer exists.
+- `.keys/` is ignored by git.
+
 ## [2.1.0] - 2026-12-07
 
 ### Security

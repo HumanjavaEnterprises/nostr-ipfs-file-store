@@ -103,7 +103,9 @@ curl http://localhost:8080/ipfs/<CID>
 - Local gateway continues to serve content after restart
 
 ## Implementation Details
-- IPFS data is stored in `./deploy/.ipfs/`
+- IPFS data is stored in `./deploy/.ipfs/`. The directory is created at deploy time
+  (`deploy/scripts/config.sh` runs `ipfs init`) and is never committed: it holds the node's
+  private identity key. It is listed in `.gitignore`.
 - Shutdown script ensures clean process termination
 - Startup script includes health checks
 - Environment variables control IPFS connection settings
