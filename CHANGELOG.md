@@ -4,6 +4,10 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+- Minimum Node.js is now 24.24.0 (Node security release 2026-12-07). Tested locally on Node 24 and 26.
+
 ## [3.0.0] - 2026-12-09
 
 ### Upgrading from 2.x
