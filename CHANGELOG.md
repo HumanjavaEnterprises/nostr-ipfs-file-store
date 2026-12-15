@@ -6,15 +6,13 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 
 ## [3.0.0] - 2026-12-15
 
-- Minimum Node.js is now 24.24.0 (Node security release 2026-12-07).
-
 ### Upgrading from 2.x
 Uploads now need a signed Nostr auth event. To keep the old anonymous behaviour, set
 `UPLOAD_AUTH=off`. Otherwise sign uploads as described in the README (Upload authentication),
 and set `PUBLIC_URL` in production.
 
 ### Breaking
-- **Node.js 22.12 or newer is required** (`engines`). Node 20 is past end of life.
+- **Node.js 24.24.0 or newer is required** (`engines`), for the Node security release of 2026-12-07. Node 20 and 22 are no longer supported.
 - Uploads need a signed Nostr auth event by default, over HTTP (`POST /upload`) and over the
   WebSocket `upload` message. Without one the server answers `401`. To keep the old anonymous
   behaviour set `UPLOAD_AUTH=off`; the server then logs one warning at startup. Any value other
